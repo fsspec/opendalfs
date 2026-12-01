@@ -20,5 +20,5 @@ class GCSFileSystem(ServiceFileSystem):
         return prepared
 
 
-class _OpendalGCSFileSystem(GCSFileSystem):
+class OpendalGCSFileSystem(GCSFileSystem):
     protocol = "opendal+gcs"

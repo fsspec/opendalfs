@@ -19,5 +19,5 @@ class AzBlobFileSystem(ServiceFileSystem):
         return prepared
 
 
-class _OpendalAzBlobFileSystem(AzBlobFileSystem):
+class OpendalAzBlobFileSystem(AzBlobFileSystem):
     protocol = "opendal+azblob"
