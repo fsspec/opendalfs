@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
-from .fs import OpendalFileSystem
+from ._fs import OpendalFileSystem
 
 # OpenDAL services whose native URI maps its authority directly to one option.
 _AUTHORITY_OPTION_BY_SERVICE = {
