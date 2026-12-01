@@ -103,7 +103,7 @@ jobs:
         run: just integration tests/core/test_fsspec_abstract.py
 
   integration:
-    name: MinIO integration
+    name: S3 integration (Silo)
     runs-on: ubuntu-24.04
 
     steps:

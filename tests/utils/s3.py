@@ -25,7 +25,7 @@ class S3Config:
 
 
 def get_s3_client(config: S3Config):
-    """Get a boto3 S3 client configured for MinIO."""
+    """Get a boto3 S3 client configured for the local S3 test service."""
     return boto3.client(
         "s3",
         endpoint_url=config.endpoint,
@@ -50,11 +50,17 @@ def create_test_bucket(config: S3Config):
 
 
 def cleanup_bucket(config: S3Config):
-    """Clean up all objects in test bucket."""
+    """Clean up all objects in test bucket across all listing pages."""
     s3 = get_s3_client(config)
     try:
-        objects = s3.list_objects_v2(Bucket=config.bucket)
-        for item in objects.get("Contents", []):
-            s3.delete_object(Bucket=config.bucket, Key=item["Key"])
+        paginator = s3.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=config.bucket):
+            contents = page.get("Contents", [])
+            if not contents:
+                continue
+            s3.delete_objects(
+                Bucket=config.bucket,
+                Delete={"Objects": [{"Key": item["Key"]} for item in contents]},
+            )
     except Exception as error:
         print(f"Warning: Cleanup failed: {error}")
