@@ -55,20 +55,22 @@ See {doc}`protocols` for both path forms.
 
 ## Translated service options
 
-The S3, GCS, and Azure Blob adapters accept these selected options from
-`s3fs`, `gcsfs`, and `adlfs`. The same translations apply to the installed
+The S3, GCS, Azure Blob, and OSS adapters accept these selected options from
+`s3fs`, `gcsfs`, `adlfs`, and `ossfs`. The same translations apply to the installed
 `opendal+` protocols and native overrides.
 
 | Adapter | Input | Meaning or OpenDAL equivalent |
 | --- | --- | --- |
 | S3 | `key`, `secret`, `token` | `access_key_id`, `secret_access_key`, `session_token`, respectively |
-| S3, GCS, Azure Blob | `endpoint_url` | `endpoint` |
+| S3, GCS, Azure Blob, OSS | `endpoint_url` | `endpoint` |
 | S3 | `client_kwargs` | Accepts `endpoint_url` and `region_name`, mapped to `endpoint` and `region`. Other keys raise `ValueError`. |
 | S3 | `anon=True` | Defaults `skip_signature` to `"true"` |
 | S3 | `requester_pays=True` | Defaults `enable_request_payer` to `"true"` |
-| S3 | `default_block_size` | `block_size` |
+| S3, OSS | `default_block_size` | `block_size` |
 | GCS | `token="anon"` | Defaults `skip_signature` to `"true"` |
 | Azure Blob | `anon=True` | Defaults `skip_signature` to `"true"` |
+| OSS | `key`, `secret`, `token` | `access_key_id`, `access_key_secret`, `security_token`, respectively |
+| OSS | `anon=True` | Defaults `skip_signature` to `"true"` |
 
 Conflicting values for a renamed option and its equivalent raise
 `ValueError`. Use native OpenDAL credential options for service-specific

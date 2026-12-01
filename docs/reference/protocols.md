@@ -9,6 +9,7 @@ fsspec discovers these protocols when `opendalfs` is installed.
 | `opendal+s3` | `s3` | Bucket |
 | `opendal+gcs` | `gcs` | Bucket |
 | `opendal+azblob` | `azblob` | Container |
+| `opendal+oss` | `oss` | Bucket |
 
 The prefixed protocols coexist with native registrations such as the
 `s3fs` implementation of `s3://`.
@@ -23,6 +24,7 @@ URLs in the current Python process.
 | `"s3"` | `s3`, `s3a` |
 | `"gcs"` | `gs`, `gcs` |
 | `"azblob"` | `az`, `abfs`, `abfss` |
+| `"oss"` | `oss` |
 
 Pass a service name to override all its aliases, or pass an individual alias
 such as `"s3a"` or `"gs"` to override only that protocol. Call
@@ -70,16 +72,16 @@ URLs to a library that uses fsspec.
 ```python
 from opendalfs import register_service
 
-assert register_service("oss").protocol == "opendal+oss"
+assert register_service("b2").protocol == "opendal+b2"
 ```
 
-The resulting URL takes the form `opendal+oss://my-bucket/path/to/file`.
+The resulting URL takes the form `opendal+b2://my-bucket/path/to/file`.
 The registration helper uses the following authority options.
 
 | OpenDAL service | OpenDAL authority option |
 | --- | --- |
 | `aliyun-drive` | `drive_type` |
-| `b2`, `cos`, `obs`, `oss`, `tos`, `upyun` | `bucket` |
+| `b2`, `cos`, `obs`, `tos`, `upyun` | `bucket` |
 
 Other runtime backends use hostless URLs such as
 `opendal+memory:///path/to/file`.

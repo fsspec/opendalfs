@@ -48,9 +48,9 @@ class CloudService:
     options: dict[str, Any]
 
 
-def _require_service(service: str) -> bool:
+def _require_service(service: str, *, emulated: bool = True) -> bool:
     raw = os.getenv("OPENDALFS_REQUIRE_SERVICES", "").strip().lower()
-    if raw in {"1", "true", "yes", "all"}:
+    if emulated and raw in {"1", "true", "yes", "all"}:
         return True
     return service in {item.strip() for item in raw.split(",") if item.strip()}
 
@@ -181,6 +181,42 @@ def azblob_fs(azblob_server, azblob_config):
 
     yield fs
     cleanup_container(azblob_config)
+
+
+@pytest.fixture
+def oss_fs():
+    """Create the canonical-path OSS service adapter when OSS env vars are configured."""
+    endpoint = os.getenv("OPENDAL_OSS_ENDPOINT")
+    bucket = os.getenv("OPENDAL_OSS_BUCKET")
+    if not endpoint or not bucket:
+        if _require_service("oss", emulated=False):
+            pytest.fail(
+                "Required OSS service is unconfigured; set OPENDAL_OSS_ENDPOINT and OPENDAL_OSS_BUCKET"
+            )
+        raise pytest.skip.Exception(
+            "OSS is unconfigured; set OPENDAL_OSS_ENDPOINT and OPENDAL_OSS_BUCKET"
+        )
+
+    options: dict[str, Any] = {
+        "bucket": bucket,
+        "endpoint": endpoint,
+        "asynchronous": False,
+    }
+    for env_name, opt_name in (
+        ("OPENDAL_OSS_ACCESS_KEY_ID", "access_key_id"),
+        ("OPENDAL_OSS_ACCESS_KEY_SECRET", "access_key_secret"),
+        ("OPENDAL_OSS_SECURITY_TOKEN", "security_token"),
+    ):
+        if value := os.getenv(env_name):
+            options[opt_name] = value
+    if "access_key_id" not in options:
+        options["skip_signature"] = "true"
+
+    prefix = f"opendalfs-test-{uuid4().hex}"
+    fs = get_service("opendal+oss")(**options)
+    yield fs, f"{bucket}/{prefix}"
+    if fs.exists(f"{bucket}/{prefix}"):
+        fs.rm(f"{bucket}/{prefix}", recursive=True)
 
 
 @pytest.fixture

@@ -14,9 +14,16 @@ from fsspec.registry import (
 )
 
 from .errors import ServiceNotFoundError
-from .services import AzBlobFileSystem, GCSFileSystem, S3FileSystem, ServiceFileSystem
+from .services import (
+    AzBlobFileSystem,
+    GCSFileSystem,
+    OSSFileSystem,
+    S3FileSystem,
+    ServiceFileSystem,
+)
 from .services.azblob import OpendalAzBlobFileSystem
 from .services.gcs import OpendalGCSFileSystem
+from .services.oss import OpendalOSSFileSystem
 from .services.s3 import OpendalS3FileSystem
 
 
@@ -51,6 +58,13 @@ _BUILTIN_SERVICES = (
         OpendalAzBlobFileSystem,
         AzBlobFileSystem,
     ),
+    _ServiceEntry(
+        OSSFileSystem.service,
+        OpendalOSSFileSystem.protocol,
+        (OSSFileSystem.protocol,),
+        OpendalOSSFileSystem,
+        OSSFileSystem,
+    ),
 )
 _BUILTIN_BY_NAME = {
     name: entry
@@ -65,7 +79,6 @@ _AUTHORITY_OPTIONS = {
     "b2": "bucket",
     "cos": "bucket",
     "obs": "bucket",
-    "oss": "bucket",
     "tos": "bucket",
     "upyun": "bucket",
 }
