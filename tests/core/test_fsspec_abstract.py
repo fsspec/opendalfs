@@ -73,6 +73,20 @@ class _AzBlobFixtures(_OpendalFixtures):
         return azblob_fs
 
 
+class _OSSFixtures(_OpendalFixtures):
+    """Configure the OpenDAL OSS backend when cloud credentials are provided."""
+
+    @pytest.fixture
+    def fs_path(self, oss_fs):
+        _, prefix = oss_fs
+        return f"{prefix}/contract"
+
+    @pytest.fixture
+    def fs(self, oss_fs):
+        fs, _ = oss_fs
+        return fs
+
+
 class TestMemoryCopy(AbstractCopyTests, _MemoryFixtures):
     pass
 
@@ -150,6 +164,26 @@ class TestAzBlobPipe(AbstractPipeTests, _AzBlobFixtures):
 
 
 class TestAzBlobOpen(AbstractOpenTests, _AzBlobFixtures):
+    pass
+
+
+class TestOSSCopy(AbstractCopyTests, _OSSFixtures):
+    pass
+
+
+class TestOSSGet(AbstractGetTests, _OSSFixtures):
+    pass
+
+
+class TestOSSPut(AbstractPutTests, _OSSFixtures):
+    pass
+
+
+class TestOSSPipe(AbstractPipeTests, _OSSFixtures):
+    pass
+
+
+class TestOSSOpen(AbstractOpenTests, _OSSFixtures):
     pass
 
 

@@ -5,11 +5,18 @@ from ._registry import (
     override_protocols,
     register_service,
 )
-from .services import AzBlobFileSystem, GCSFileSystem, S3FileSystem, ServiceFileSystem
+from .services import (
+    AzBlobFileSystem,
+    GCSFileSystem,
+    OSSFileSystem,
+    S3FileSystem,
+    ServiceFileSystem,
+)
 
 __all__ = [
     "AzBlobFileSystem",
     "GCSFileSystem",
+    "OSSFileSystem",
     "OpendalFileSystem",
     "S3FileSystem",
     "ServiceFileSystem",

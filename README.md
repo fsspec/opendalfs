@@ -46,9 +46,10 @@ that use it.
 opendal+s3://my-bucket/path/to/file
 opendal+gcs://my-bucket/path/to/file
 opendal+azblob://my-container/path/to/file
+opendal+oss://my-bucket/path/to/file
 ```
 
-The prefixed protocols coexist with `s3fs`, `gcsfs`, and `adlfs`.
+The prefixed protocols coexist with `s3fs`, `gcsfs`, `adlfs`, and `ossfs`.
 The bucket or container in each URL selects where the operation runs.
 
 ```python
@@ -80,9 +81,9 @@ with override_protocols("s3"):
 
 ### Register another service or adapter
 
-Register OSS with `register_service("oss")` before opening
-`opendal+oss://my-bucket/path/to/file`. For an application-specific protocol,
-subclass `ServiceFileSystem` and decorate it with `@register_service`.
+Register another OpenDAL backend such as Backblaze B2 with `register_service("b2")`
+before opening `opendal+b2://my-bucket/path/to/file`. For an application-specific
+protocol, subclass `ServiceFileSystem` and decorate it with `@register_service`.
 
 ```python
 import fsspec

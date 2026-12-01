@@ -24,6 +24,8 @@ options.
 .. autoclass:: opendalfs.GCSFileSystem
 
 .. autoclass:: opendalfs.AzBlobFileSystem
+
+.. autoclass:: opendalfs.OSSFileSystem
 ````
 
 ## Service lookup and registration

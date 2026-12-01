@@ -10,6 +10,7 @@ from s3fs import S3FileSystem as S3FSFileSystem
 from opendalfs import (
     AzBlobFileSystem,
     GCSFileSystem,
+    OSSFileSystem,
     S3FileSystem,
     ServiceFileSystem,
     all_services,
@@ -29,18 +30,42 @@ def test_installed_protocols_and_registry_lookup():
         ("opendal+s3", S3FileSystem),
         ("opendal+gcs", GCSFileSystem),
         ("opendal+azblob", AzBlobFileSystem),
+        ("opendal+oss", OSSFileSystem),
     ):
         adapter = get_service(protocol)
         assert issubclass(adapter, expected)
         assert get_filesystem_class(protocol) is adapter
 
     assert get_filesystem_class("s3") is S3FSFileSystem
-    assert {"azblob", "gcs", "s3"} <= set(all_services())
+    assert {"azblob", "gcs", "oss", "s3"} <= set(all_services())
     assert get_service("s3") is S3FileSystem
     assert get_service("gs") is GCSFileSystem
     assert get_service("abfs") is AzBlobFileSystem
+    assert get_service("oss") is OSSFileSystem
     with pytest.raises(ServiceNotFoundError):
         get_service("unknown-service")
+
+
+def test_oss_override_and_scope_routing():
+    with override_protocols("oss"):
+        fs, path = url_to_fs(
+            "oss://my-bucket/reports/summary.csv",
+            endpoint_url="https://oss-cn-hangzhou.aliyuncs.com",
+            anon=True,
+        )
+        assert isinstance(fs, OSSFileSystem)
+        assert fs.unstrip_protocol(path) == "oss://my-bucket/reports/summary.csv"
+
+    pinned = OSSFileSystem(
+        bucket="my-bucket",
+        endpoint_url="https://oss-cn-hangzhou.aliyuncs.com",
+        anon=True,
+    )
+    with pytest.raises(BucketScopeError, match="other-bucket"):
+        pinned.open("oss://other-bucket/key", "rb")
+
+    with pytest.raises(ValueError, match="Conflicting values"):
+        OSSFileSystem(key="a", access_key_id="b")
 
 
 def test_native_override_context():

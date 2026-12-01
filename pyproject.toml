@@ -40,6 +40,7 @@ Changelog = "https://github.com/fsspec/opendalfs/releases"
 "opendal+s3" = "opendalfs.services.s3:OpendalS3FileSystem"
 "opendal+gcs" = "opendalfs.services.gcs:OpendalGCSFileSystem"
 "opendal+azblob" = "opendalfs.services.azblob:OpendalAzBlobFileSystem"
+"opendal+oss" = "opendalfs.services.oss:OpendalOSSFileSystem"
 
 [dependency-groups]
 bench = [
