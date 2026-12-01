@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fsspec.asyn import AbstractAsyncStreamedFile
 from fsspec.spec import AbstractBufferedFile
@@ -23,6 +23,22 @@ def _if_not_exists(operator: Operator | AsyncOperator, exclusive: bool) -> bool 
 
 def _range_length(start: int, end: int) -> int:
     return max(0, end - start)
+
+
+def _supports_native_append(
+    fs: Any, path: str, operator: Operator | AsyncOperator
+) -> bool:
+    if not getattr(operator.capability(), "write_can_append", False):
+        return False
+    if fs.scheme != "s3":
+        return True
+    # OpenDAL's S3 append uses x-amz-write-offset-bytes, which only S3 Express
+    # One Zone directory buckets (*--x-s3) support. Standard S3 and S3-compatible
+    # servers reject it with HTTP 400, so fall back to read-and-rewrite emulation.
+    bucket = fs.storage_options.get("bucket")
+    if not bucket and hasattr(fs, "_split_authority"):
+        bucket, _ = fs._split_authority(path)
+    return isinstance(bucket, str) and bucket.endswith("--x-s3")
 
 
 class OpendalBufferedFile(AbstractBufferedFile):
@@ -142,8 +158,7 @@ class OpendalBufferedFile(AbstractBufferedFile):
                 raise FileExistsError(self.path)
 
             if self.mode == "ab":
-                cap = self._handle.sync_op.capability()
-                if getattr(cap, "write_can_append", False):
+                if _supports_native_append(self.fs, self.path, self._handle.sync_op):
                     self._append_via_write = True
                     # Align offset with existing size for correct accounting.
                     self.offset = self.loc
@@ -324,8 +339,7 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
                 raise FileExistsError(self.path)
 
             if self.mode == "ab":
-                cap = self._handle.async_op.capability()
-                if getattr(cap, "write_can_append", False):
+                if _supports_native_append(self.fs, self.path, self._handle.async_op):
                     self._append_via_write = True
                     self.offset = self.loc
                 else:

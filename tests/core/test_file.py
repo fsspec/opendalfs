@@ -28,6 +28,18 @@ def test_open_write_chunked(any_fs):
     assert any_fs.cat_file("chunked.txt") == b"abcdefgh"
 
 
+def test_open_append(any_fs):
+    with any_fs.open("append.txt", "ab", block_size=2) as f:
+        assert f.tell() == 0
+        f.write(b"hello")
+
+    with any_fs.open("append.txt", "ab", block_size=2) as f:
+        assert f.tell() == 5
+        f.write(b"world")
+
+    assert any_fs.cat_file("append.txt") == b"helloworld"
+
+
 def test_open_exclusive_create(any_fs):
     any_fs.pipe_file("exists.txt", b"x")
 
@@ -114,6 +126,27 @@ async def test_open_async_append_emulated():
         await f.write(b"world")
 
     assert await fs._cat_file("append.txt") == b"helloworld"
+
+
+@pytest.mark.asyncio
+async def test_open_async_append_s3(s3_fs):
+    from opendalfs import OpendalFileSystem
+
+    fs = OpendalFileSystem(
+        "s3",
+        **{k: v for k, v in s3_fs.storage_options.items() if k != "asynchronous"},
+        asynchronous=True,
+        skip_instance_cache=True,
+    )
+    async with await fs.open_async("append-async.txt", "ab", block_size=2) as f:
+        assert f.tell() == 0
+        await f.write(b"hello")
+
+    async with await fs.open_async("append-async.txt", "ab", block_size=2) as f:
+        assert f.tell() == 5
+        await f.write(b"world")
+
+    assert await fs._cat_file("append-async.txt") == b"helloworld"
 
 
 @pytest.mark.asyncio
