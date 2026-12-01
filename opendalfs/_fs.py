@@ -6,6 +6,7 @@ import os
 import posixpath
 from asyncio import AbstractEventLoop
 from contextlib import suppress
+from dataclasses import dataclass
 from glob import has_magic
 from typing import Any, Unpack
 
@@ -15,6 +16,7 @@ from fsspec.implementations.local import trailing_sep
 from fsspec.utils import stringify_path, tokenize
 from opendal import AsyncOperator, Operator
 from opendal.exceptions import NotFound, Unsupported
+from opendal.layers import RetryLayer
 
 from ._file import (
     OpendalAsyncBufferedFile,
@@ -23,10 +25,27 @@ from ._file import (
     _range_length,
 )
 from ._options import OpendalFSOptions
-from ._pool import build_operator
 from .errors import _OPENDAL_ERRORS, _to_os_error
 
 logger = logging.getLogger("opendalfs")
+
+
+@dataclass(frozen=True)
+class _Operator:
+    async_op: AsyncOperator
+    sync_op: Operator
+
+
+def _build_operator(
+    scheme: str, *args: Any, retries: int = 5, **kwargs: Any
+) -> _Operator:
+    try:
+        async_op = AsyncOperator(scheme, *args, **kwargs)
+        if retries > 0:
+            async_op = async_op.layer(RetryLayer(max_times=retries))
+        return _Operator(async_op, async_op.to_operator())
+    except _OPENDAL_ERRORS as err:
+        raise _to_os_error(err) from err
 
 
 class OpendalFileSystem(AsyncFileSystem):
@@ -97,7 +116,7 @@ class OpendalFileSystem(AsyncFileSystem):
             write_chunk=write_chunk,
         )
         self.scheme = scheme
-        handle = build_operator(scheme, *args, retries=self.retries, **kwargs)
+        handle = _build_operator(scheme, *args, retries=self.retries, **kwargs)
         self.async_fs = handle.async_op
         self.operator = handle.sync_op
 
