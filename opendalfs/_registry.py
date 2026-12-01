@@ -18,6 +18,7 @@ from .services import (
     AzBlobFileSystem,
     COSFileSystem,
     GCSFileSystem,
+    HuggingFaceFileSystem,
     OBSFileSystem,
     OSSFileSystem,
     S3FileSystem,
@@ -28,6 +29,7 @@ from .services import (
 from .services.azblob import OpendalAzBlobFileSystem
 from .services.cos import OpendalCOSFileSystem
 from .services.gcs import OpendalGCSFileSystem
+from .services.huggingface import OpendalHuggingFaceFileSystem
 from .services.obs import OpendalOBSFileSystem
 from .services.oss import OpendalOSSFileSystem
 from .services.s3 import OpendalS3FileSystem
@@ -100,6 +102,13 @@ _BUILTIN_SERVICES = (
         TOSFileSystem.protocol,
         OpendalTOSFileSystem,
         TOSFileSystem,
+    ),
+    _ServiceEntry(
+        HuggingFaceFileSystem.service,
+        OpendalHuggingFaceFileSystem.protocol,
+        (HuggingFaceFileSystem.protocol,),
+        OpendalHuggingFaceFileSystem,
+        HuggingFaceFileSystem,
     ),
 )
 _BUILTIN_BY_NAME = {

@@ -34,6 +34,8 @@ options.
 .. autoclass:: opendalfs.OBSFileSystem
 
 .. autoclass:: opendalfs.TOSFileSystem
+
+.. autoclass:: opendalfs.HuggingFaceFileSystem
 ````
 
 ## Service lookup and registration
