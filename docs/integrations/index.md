@@ -4,7 +4,7 @@ Libraries can reach `opendalfs` through several fsspec entry forms. The table
 below records the form exercised by this repository's integration suite.
 
 "CI-tested" means that the named workflow passes with dependencies from
-`uv.lock` against the memory, local filesystem, or MinIO-backed S3 fixtures used
+`uv.lock` against the memory, local filesystem, or Silo-backed S3 fixtures used
 by that test. It is not a claim about every feature or every OpenDAL service.
 
 | Integration | Tested entry form | Tested workflow |

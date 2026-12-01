@@ -47,9 +47,10 @@ limit.
 ## Capability-dependent operations
 
 Copy, rename, multipart upload, and other optional operations vary by service.
-An unsupported operation raises an OpenDAL error instead of silently changing
-its meaning. See {doc}`../concepts/capabilities` before relying on an optional
-operation across several services.
+When OpenDAL reports that an operation is unsupported, `opendalfs` raises
+{exc}`opendalfs.errors.UnsupportedOperationError`. See
+{doc}`../concepts/capabilities` before relying on an optional operation across
+several services.
 
 ## Credentials
 
@@ -61,6 +62,6 @@ credentials explicitly, load them from its secret store at runtime.
 ## Validate the target service
 
 The integration suite runs against memory, local filesystem, and an
-S3-compatible MinIO service. Test production-specific features against the
+S3-compatible Silo service. Test production-specific features against the
 actual provider, especially authentication, multipart upload, copy, rename,
 and directory listing behavior.

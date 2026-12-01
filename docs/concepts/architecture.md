@@ -6,12 +6,13 @@ Python data libraries.
 
 ## The request path
 
-When pandas opens an `opendal+s3` URL, the request passes through these layers:
+When pandas opens an `opendal+s3` URL, the service adapter selects an operator
+for the bucket in the URL.
 
 ```text
 pandas
   -> fsspec URL resolution
-  -> opendalfs filesystem method
+  -> opendalfs service adapter selects an operator by bucket
   -> OpenDAL Python operator
   -> storage service
 ```
@@ -19,11 +20,11 @@ pandas
 The reverse path returns bytes, metadata, directory entries, or a file-like
 object in the shape expected by fsspec.
 
-## One filesystem, one service configuration
+## How filesystems select operators
 
-An {class}`opendalfs.OpendalFileSystem` owns one OpenDAL operator. The operator
-is configured for one service and one root. Create another filesystem for a
-second bucket, container, or root.
+An {class}`opendalfs.OpendalFileSystem` configures one OpenDAL operator. Its
+paths are relative to that operator's root. A second bucket, container, or
+root requires a separate filesystem.
 
 ```python
 from opendalfs import OpendalFileSystem
@@ -32,8 +33,19 @@ incoming = OpendalFileSystem("s3", bucket="incoming", region="us-east-1")
 archive = OpendalFileSystem("s3", bucket="archive", region="us-east-1")
 ```
 
-fsspec may cache instances created with identical arguments. This is useful for
-connection reuse, but it does not merge different service configurations.
+A {class}`opendalfs.ServiceFileSystem` supplies the backend name. For a
+service with a bucket or container authority, the adapter can select the
+scope from each path. It creates an OpenDAL operator lazily on the first
+operation for each scope and reuses that operator for subsequent operations
+in the same scope. Those cached operators share the filesystem's other
+configuration, such as its endpoint and credentials.
+
+Passing `bucket=` or `container=` pins the service adapter to a single
+scoped operator. Services without an authority also use one operator.
+See {doc}`../reference/protocols` for path rules.
+
+fsspec can reuse filesystem instances created with identical arguments. The
+cached operators belong to that filesystem instance.
 
 ## What the adapter owns
 

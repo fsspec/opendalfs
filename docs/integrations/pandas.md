@@ -46,6 +46,6 @@ The repository tests:
 - Parquet URL round trips through PyArrow
 - Parquet round trips with an explicit filesystem
 
-The test runs against memory, local filesystem, and MinIO-backed S3 fixtures.
+The test runs against memory, local filesystem, and Silo-backed S3 fixtures.
 See
 [`tests/integration/pandas/test_pandas.py`](https://github.com/fsspec/opendalfs/blob/main/tests/integration/pandas/test_pandas.py).
