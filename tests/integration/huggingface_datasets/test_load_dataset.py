@@ -13,7 +13,9 @@ from datasets import IterableDataset, load_dataset
 
 
 @pytest.mark.parametrize("streaming", [False, True])
-@pytest.mark.parametrize("opendal_backend", ("fs", "s3"), indirect=True)
+@pytest.mark.parametrize(
+    "opendal_backend", ("fs", "s3", "gcs", "azblob"), indirect=True
+)
 def test_load_json_from_opendal_url(
     streaming,
     tmp_path,

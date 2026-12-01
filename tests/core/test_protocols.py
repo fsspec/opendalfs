@@ -1,0 +1,225 @@
+"""Protocol registration, opt-in overrides, and bucket/container routing tests."""
+
+import fsspec
+import pytest
+from fsspec.core import url_to_fs
+from fsspec.implementations.memory import MemoryFileSystem
+from fsspec.registry import get_filesystem_class
+from s3fs import S3FileSystem as S3FSFileSystem
+
+from opendalfs import (
+    AzBlobFileSystem,
+    GCSFileSystem,
+    S3FileSystem,
+    ServiceFileSystem,
+    all_services,
+    get_service,
+    override_protocols,
+    register_service,
+)
+from opendalfs.errors import (
+    BucketScopeError,
+    ServiceNotFoundError,
+    UnsupportedOperationError,
+)
+
+
+def test_installed_protocols_and_registry_lookup():
+    for protocol, expected in (
+        ("opendal+s3", S3FileSystem),
+        ("opendal+gcs", GCSFileSystem),
+        ("opendal+azblob", AzBlobFileSystem),
+    ):
+        adapter = get_service(protocol)
+        assert issubclass(adapter, expected)
+        assert get_filesystem_class(protocol) is adapter
+
+    assert get_filesystem_class("s3") is S3FSFileSystem
+    assert {"azblob", "gcs", "s3"} <= set(all_services())
+    assert get_service("s3") is S3FileSystem
+    assert get_service("gs") is GCSFileSystem
+    assert get_service("abfs") is AzBlobFileSystem
+    with pytest.raises(ServiceNotFoundError):
+        get_service("unknown-service")
+
+
+def test_native_override_context():
+    original = get_filesystem_class("s3")
+    with override_protocols("s3"):
+        fs, path = url_to_fs("s3://bucket/file")
+        assert isinstance(fs, S3FileSystem)
+        assert fs.unstrip_protocol(path) == "s3://bucket/file"
+        assert get_filesystem_class("s3a") is S3FileSystem
+    assert get_filesystem_class("s3") is original
+
+
+def test_standalone_override_restore():
+    original = get_filesystem_class("s3a")
+    override = override_protocols("s3a")
+    try:
+        assert get_filesystem_class("s3a") is S3FileSystem
+    finally:
+        override.restore()
+    assert get_filesystem_class("s3a") is original
+
+
+@pytest.mark.parametrize("root", ["", "/"])
+def test_unpinned_rejects_account_root(root):
+    with pytest.raises(UnsupportedOperationError, match="specify a bucket path"):
+        S3FileSystem().ls(root)
+
+
+def test_register_custom_service_decorator():
+    @register_service
+    class CustomFS(ServiceFileSystem):
+        service = "memory"
+        protocol = "custom-memory"
+
+    assert get_service("custom-memory") is CustomFS
+    fs, path = url_to_fs("custom-memory:///path.txt")
+    assert isinstance(fs, CustomFS)
+    fs.pipe_file(path, b"contents")
+    assert fs.cat_file("/path.txt") == b"contents"
+
+    @register_service(protocol="custom-memory-alias")
+    class AliasedFS(ServiceFileSystem):
+        service = "memory"
+        protocol = "ignored-default"
+
+    assert get_service("custom-memory-alias") is AliasedFS
+    assert get_filesystem_class("custom-memory-alias") is AliasedFS
+
+
+def test_dynamic_service_paths_without_authority_match_fsspec_memory():
+    adapter = register_service("memory")
+    protocol = adapter.protocol
+    assert protocol == "opendal+memory"
+    assert register_service("memory") is adapter
+    opendal_fs = fsspec.filesystem(protocol, skip_instance_cache=True)
+    memory_fs = MemoryFileSystem(skip_instance_cache=True)
+    root = "/integration/path-contract"
+
+    def path_behavior(fs):
+        file_path = f"{root}/one.txt"
+        nested_path = f"{root}/nested/two.txt"
+        fs.pipe_file(file_path, b"one")
+        fs.pipe_file(nested_path, b"two")
+        behavior = {
+            "name": fs.info(file_path)["name"],
+            "find": fs.find(root),
+            "walk": list(fs.walk(root)),
+        }
+        fs.rm(root, recursive=True)
+        return behavior
+
+    assert path_behavior(opendal_fs) == path_behavior(memory_fs)
+    assert opendal_fs.unstrip_protocol(root) == f"{protocol}://{root}"
+
+
+@pytest.mark.parametrize("adapter_name", ["s3", "opendal+s3"])
+@pytest.mark.parametrize("protocol", ["s3", "opendal+s3"])
+def test_pinned_rejects_foreign_authority(adapter_name, protocol):
+    adapter = get_service(adapter_name)
+    fs = adapter(bucket="my-bucket", region="us-east-1")
+    url = f"{protocol}://other-bucket/key"
+    with pytest.raises(BucketScopeError, match="other-bucket"):
+        fs.open(url, "wb")
+    with pytest.raises(BucketScopeError, match="other-bucket"):
+        fs.glob(f"{url}*")
+
+    with (
+        override_protocols("s3"),
+        pytest.raises(BucketScopeError, match="other-bucket"),
+        fsspec.open(url, "wb", bucket="my-bucket", region="us-east-1"),
+    ):
+        pytest.fail("Foreign authority was accepted")
+
+
+def test_pinned_url_to_fs_keeps_single_bucket_option():
+    fs, path = url_to_fs("opendal+s3://bucket/key", bucket="bucket", region="us-east-1")
+    assert isinstance(fs, S3FileSystem)
+    assert fs.unstrip_protocol(path) == "opendal+s3://bucket/key"
+    assert fs.unstrip_protocol("key") == "opendal+s3://bucket/key"
+
+
+def test_pinned_repeated_authority(cloud_service, tmp_path):
+    fs = cloud_service.pinned_fs
+    scope = cloud_service.primary
+    directory = f"{scope}/{scope}"
+    source = f"{directory}/source.txt"
+    copied = f"{directory}/copied.txt"
+    moved = f"{directory}/moved.txt"
+
+    with fs.open(fs.unstrip_protocol(source), "wb") as source_file:
+        source_file.write(b"content")
+    with fs.open(source, "rb") as source_file:
+        assert source_file.read() == b"content"
+
+    download = tmp_path / "source.txt"
+    fs.get_file(source, download)
+    fs.cp_file(source, copied)
+    fs.mv(copied, moved)
+
+    assert download.read_bytes() == b"content"
+    assert fs.cat_file(moved) == b"content"
+    assert not fs.exists("source.txt")
+    assert fs.info(moved)["name"] == moved
+    assert set(fs.ls(directory, detail=False)) == {source, moved}
+    assert set(fs.glob(f"{directory}/*.txt")) == {source, moved}
+    assert set(fs.glob("*/*.txt")) == {source, moved}
+    fs.pipe_file("bare-key", b"bare")
+    assert fs.cat_file(f"{scope}/bare-key") == b"bare"
+
+
+def test_unpinned_multi_scope(cloud_service):
+    primary = cloud_service.primary
+    secondary = cloud_service.secondary
+    proto = cloud_service.native_protocol
+    options = cloud_service.options
+    adapter = get_service(cloud_service.service)
+
+    with override_protocols(cloud_service.service):
+        urls = [f"{proto}://{primary}/a", f"{proto}://{secondary}/b"]
+        fs, path = url_to_fs(urls[0], **options)
+        assert isinstance(fs, adapter)
+        assert fs.unstrip_protocol(path) == urls[0]
+        with fsspec.open(urls[0], "wb", **options) as file:
+            assert file.blocksize == 4096
+            file.write(b"one")
+        with fs.open(urls[1], "wb") as file:
+            file.write(b"two")
+
+        with fsspec.open_files(urls, **options) as files:
+            assert [file.read() for file in files] == [b"one", b"two"]
+
+        assert fs.ls(primary, detail=False) == [f"{primary}/a"]
+        assert fs.ls(secondary, detail=False) == [f"{secondary}/b"]
+        fs.cp_file(urls[0], f"{secondary}/copy")
+        fs.mv(f"{secondary}/copy", f"{primary}/moved")
+        assert fs.cat_file(f"{primary}/moved") == b"one"
+        assert not fs.exists(f"{secondary}/copy")
+        assert set(fs.ls(primary, detail=False)) == {
+            f"{primary}/a",
+            f"{primary}/moved",
+        }
+        assert fs.ls(secondary, detail=False) == [f"{secondary}/b"]
+
+
+@pytest.mark.asyncio
+async def test_unpinned_async_open(cloud_service):
+    adapter = get_service(cloud_service.service)
+    proto = cloud_service.native_protocol
+    fs = adapter(**cloud_service.options, asynchronous=True)
+
+    first = await fs.open_async(f"{proto}://{cloud_service.primary}/key", "wb")
+    second = await fs.open_async(f"{proto}://{cloud_service.secondary}/key", "wb")
+    async with first, second:
+        await first.write(b"one")
+        await second.write(b"two")
+
+    for scope, data in [
+        (cloud_service.primary, b"one"),
+        (cloud_service.secondary, b"two"),
+    ]:
+        async with await fs.open_async(f"{proto}://{scope}/key") as file:
+            assert await file.read() == data

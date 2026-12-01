@@ -4,32 +4,47 @@ import pytest
 
 from opendalfs import register_service
 
+_CLOUD_BACKENDS = {"s3", "gcs", "azblob"}
 
-@pytest.fixture(params=("memory", "fs", "s3"))
+
+@pytest.fixture(params=("memory", "fs", "s3", "gcs", "azblob"))
 def opendal_backend(request):
     return request.param
 
 
 @pytest.fixture
 def opendal_protocol(opendal_backend):
-    if opendal_backend == "s3":
-        return "opendal+s3"
+    if opendal_backend in _CLOUD_BACKENDS:
+        return f"opendal+{opendal_backend}"
     return register_service(opendal_backend).protocol
 
 
 @pytest.fixture
-def opendal_storage_options(opendal_backend, tmp_path, s3_config):
+def opendal_storage_options(
+    opendal_backend, tmp_path, s3_config, gcs_config, azblob_config
+):
     if opendal_backend == "memory":
         return {}
     if opendal_backend == "fs":
         storage_root = tmp_path / "storage"
         storage_root.mkdir()
         return {"root": str(storage_root)}
+    if opendal_backend == "s3":
+        return {
+            "endpoint": s3_config.endpoint,
+            "region": s3_config.region,
+            "access_key_id": s3_config.access_key_id,
+            "secret_access_key": s3_config.secret_access_key,
+        }
+    if opendal_backend == "gcs":
+        return {
+            "endpoint": gcs_config.endpoint,
+            "token": "anon",
+        }
     return {
-        "endpoint": s3_config.endpoint,
-        "region": s3_config.region,
-        "access_key_id": s3_config.access_key_id,
-        "secret_access_key": s3_config.secret_access_key,
+        "endpoint": azblob_config.endpoint,
+        "account_name": azblob_config.account_name,
+        "account_key": azblob_config.account_key,
     }
 
 
@@ -41,8 +56,8 @@ def opendal_fs(
     opendal_storage_options,
     monkeypatch,
 ):
-    if opendal_backend == "s3":
-        fs = request.getfixturevalue("s3_fs")
+    if opendal_backend in _CLOUD_BACKENDS:
+        fs = request.getfixturevalue(f"{opendal_backend}_fs")
     else:
         fs = fsspec.filesystem(opendal_protocol, **opendal_storage_options)
 
