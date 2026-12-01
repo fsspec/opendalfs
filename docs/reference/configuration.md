@@ -64,11 +64,11 @@ The S3, GCS, and Azure Blob adapters accept these selected options from
 | S3 | `key`, `secret`, `token` | `access_key_id`, `secret_access_key`, `session_token`, respectively |
 | S3, GCS, Azure Blob | `endpoint_url` | `endpoint` |
 | S3 | `client_kwargs` | Accepts `endpoint_url` and `region_name`, mapped to `endpoint` and `region`. Other keys raise `ValueError`. |
-| S3 | `anon=True` | Defaults `allow_anonymous`, `disable_config_load`, and `disable_ec2_metadata` to `"true"` |
+| S3 | `anon=True` | Defaults `skip_signature` to `"true"` |
 | S3 | `requester_pays=True` | Defaults `enable_request_payer` to `"true"` |
 | S3 | `default_block_size` | `block_size` |
-| GCS | `token="anon"` | Defaults `allow_anonymous` and `disable_vm_metadata` to `"true"` |
-| Azure Blob | `anon=True` | Defaults `allow_anonymous` to `"true"` |
+| GCS | `token="anon"` | Defaults `skip_signature` to `"true"` |
+| Azure Blob | `anon=True` | Defaults `skip_signature` to `"true"` |
 
 Conflicting values for a renamed option and its equivalent raise
 `ValueError`. Use native OpenDAL credential options for service-specific
