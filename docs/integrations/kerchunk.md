@@ -16,7 +16,7 @@ import xarray as xr
 from kerchunk.hdf import SingleHdf5ToZarr
 from kerchunk.utils import refs_as_store
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
 expected = xr.DataArray(
     np.arange(6, dtype="float64").reshape(2, 3),
@@ -26,7 +26,7 @@ expected = xr.DataArray(
 local_path = Path("source.nc")
 expected.to_netcdf(local_path, engine="h5netcdf")
 
-protocol = register_opendal_service("memory")
+protocol = register_service("memory").protocol
 fs = fsspec.filesystem(protocol)
 path = "kerchunk/source.nc"
 url = fs.unstrip_protocol(path)

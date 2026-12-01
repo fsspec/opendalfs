@@ -12,9 +12,9 @@ import fsspec
 from airflow.sdk import ObjectStoragePath
 from airflow.sdk.io import store as airflow_store
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-protocol = register_opendal_service("memory")
+protocol = register_service("memory").protocol
 fs = fsspec.filesystem(protocol, skip_instance_cache=True)
 conn_id = "opendal-docs"
 airflow_store.attach(protocol, conn_id=conn_id, fs=fs)

@@ -12,7 +12,7 @@ from lightning.pytorch import LightningModule, Trainer
 from lightning.pytorch.callbacks import ModelCheckpoint
 from torch.utils.data import DataLoader, TensorDataset
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
 
 class TinyModel(LightningModule):
@@ -28,7 +28,7 @@ class TinyModel(LightningModule):
         return torch.optim.SGD(self.parameters(), lr=0.1)
 
 
-protocol = register_opendal_service("memory")
+protocol = register_service("memory").protocol
 fsspec.filesystem(protocol)
 checkpoint_dir = "opendal+memory:///lightning/checkpoints"
 checkpoint = ModelCheckpoint(dirpath=checkpoint_dir, filename="model")

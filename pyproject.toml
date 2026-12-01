@@ -37,9 +37,9 @@ Issues = "https://github.com/fsspec/opendalfs/issues"
 Changelog = "https://github.com/fsspec/opendalfs/releases"
 
 [project.entry-points."fsspec.specs"]
-"opendal+s3" = "opendalfs.registry:OpendalS3FileSystem"
-"opendal+gcs" = "opendalfs.registry:OpendalGCSFileSystem"
-"opendal+azblob" = "opendalfs.registry:OpendalAzBlobFileSystem"
+"opendal+s3" = "opendalfs.services.s3:_OpendalS3FileSystem"
+"opendal+gcs" = "opendalfs.services.gcs:_OpendalGCSFileSystem"
+"opendal+azblob" = "opendalfs.services.azblob:_OpendalAzBlobFileSystem"
 
 [dependency-groups]
 bench = [
@@ -127,7 +127,7 @@ conflicts = [
 ]
 
 [tool.setuptools]
-packages = ["opendalfs"]
+packages = ["opendalfs", "opendalfs.services"]
 package-dir = {"" = "."}
 
 [build-system]

@@ -11,9 +11,9 @@ TorchData 0.9 publishes compatible wheels for Python 3.12.
 import fsspec
 from torchdata.datapipes import iter as torchdata_iter
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-register_opendal_service("memory")
+register_service("memory")
 root = "opendal+memory:///torchdata"
 expected = {"one.txt": "one", "two.txt": "two"}
 

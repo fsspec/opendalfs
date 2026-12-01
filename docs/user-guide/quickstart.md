@@ -53,9 +53,9 @@ the memory service, then let fsspec resolve its URL:
 ```python
 import fsspec
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-register_opendal_service("memory")
+register_service("memory")
 
 url = "opendal+memory:///hello.txt"
 url_fs, path = fsspec.core.url_to_fs(url)

@@ -44,9 +44,9 @@ Other OpenDAL services can be registered for the current Python process. The
 memory service keeps this example credential-free:
 
 ```python
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-protocol = register_opendal_service("memory")
+protocol = register_service("memory").protocol
 fs = fsspec.filesystem(protocol)
 ```
 
@@ -54,9 +54,9 @@ Register several services together when an application needs them during
 startup:
 
 ```python
-from opendalfs import register_opendal_protocols
+from opendalfs import register_service
 
-protocols = register_opendal_protocols(["memory", "fs", "oss"])
+protocols = [register_service(service).protocol for service in ["memory", "fs", "oss"]]
 ```
 
 Repeating a registration is safe. Libraries that create their filesystem while
@@ -71,9 +71,9 @@ example uses the memory service so it can run without credentials:
 import fsspec
 import pandas as pd
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-protocol = register_opendal_service("memory")
+protocol = register_service("memory").protocol
 fs = fsspec.filesystem(protocol)
 fs.pipe_file("data/table.csv", b"name,value\nalice,1\nbob,2\n")
 

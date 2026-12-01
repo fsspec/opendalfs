@@ -14,7 +14,7 @@ These protocols are available after installing `opendalfs`:
 
 ## Runtime protocols
 
-{func}`opendalfs.register_opendal_service` creates an fsspec implementation
+{func}`opendalfs.register_service` creates an fsspec implementation
 for another OpenDAL service. The following services have an authority mapping
 known to `opendalfs`:
 

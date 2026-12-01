@@ -1,0 +1,238 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import cache
+from types import TracebackType
+from typing import Self, cast, overload
+
+from fsspec.registry import (
+    _registry,
+    get_filesystem_class,
+    known_implementations,
+    register_implementation,
+)
+
+from .errors import ServiceNotFoundError
+from .services import AzBlobFileSystem, GCSFileSystem, S3FileSystem, ServiceFileSystem
+from .services.azblob import _OpendalAzBlobFileSystem
+from .services.gcs import _OpendalGCSFileSystem
+from .services.s3 import _OpendalS3FileSystem
+
+
+@dataclass(frozen=True)
+class _ServiceEntry:
+    service: str
+    protocol: str
+    native_protocols: tuple[str, ...]
+    adapter: type[ServiceFileSystem]
+    native_adapter: type[ServiceFileSystem] | None
+
+
+_BUILTIN_SERVICES = (
+    _ServiceEntry(
+        S3FileSystem.service,
+        _OpendalS3FileSystem.protocol,
+        S3FileSystem.protocol,
+        _OpendalS3FileSystem,
+        S3FileSystem,
+    ),
+    _ServiceEntry(
+        GCSFileSystem.service,
+        _OpendalGCSFileSystem.protocol,
+        GCSFileSystem.protocol,
+        _OpendalGCSFileSystem,
+        GCSFileSystem,
+    ),
+    _ServiceEntry(
+        AzBlobFileSystem.service,
+        _OpendalAzBlobFileSystem.protocol,
+        AzBlobFileSystem.protocol,
+        _OpendalAzBlobFileSystem,
+        AzBlobFileSystem,
+    ),
+)
+_BUILTIN_BY_NAME = {
+    name: entry
+    for entry in _BUILTIN_SERVICES
+    for name in (entry.service, entry.protocol, *entry.native_protocols)
+}
+_REGISTERED: dict[str, type[ServiceFileSystem]] = {}
+
+# Backends whose URI authority corresponds to a single OpenDAL option.
+_AUTHORITY_OPTIONS = {
+    "aliyun-drive": "drive_type",
+    "b2": "bucket",
+    "cos": "bucket",
+    "obs": "bucket",
+    "oss": "bucket",
+    "tos": "bucket",
+    "upyun": "bucket",
+}
+
+
+def all_services() -> tuple[str, ...]:
+    """Return sorted built-in and registered service protocol names."""
+    names = {entry.service for entry in _BUILTIN_SERVICES}
+    names.update(_REGISTERED)
+    return tuple(sorted(names))
+
+
+def get_service(name: str) -> type[ServiceFileSystem]:
+    """Look up a built-in or registered service adapter by service name or protocol."""
+    if name in _REGISTERED:
+        return _REGISTERED[name]
+    if entry := _BUILTIN_BY_NAME.get(name):
+        if name == entry.protocol:
+            return entry.adapter
+        if entry.native_adapter is not None:
+            return entry.native_adapter
+        return entry.adapter
+    for adapter in reversed(_REGISTERED.values()):
+        if adapter.service == name:
+            return adapter
+    raise ServiceNotFoundError(f"Unknown OpenDAL service or protocol: {name!r}")
+
+
+@cache
+def _backend_adapter(service: str) -> type[ServiceFileSystem]:
+    return type(
+        f"Opendal_{service.replace('-', '_')}_FileSystem",
+        (ServiceFileSystem,),
+        {
+            "service": service,
+            "protocol": f"opendal+{service}",
+            "authority_option": _AUTHORITY_OPTIONS.get(service),
+        },
+    )
+
+
+@cache
+def _protocol_adapter(
+    adapter: type[ServiceFileSystem], protocol: str
+) -> type[ServiceFileSystem]:
+    return type(adapter.__name__, (adapter,), {"protocol": protocol})
+
+
+def _register(
+    service: str | type[ServiceFileSystem],
+    *,
+    protocol: str | None = None,
+    clobber: bool = False,
+) -> type[ServiceFileSystem]:
+    if isinstance(service, str):
+        builtin = _BUILTIN_BY_NAME.get(service)
+        adapter = builtin.adapter if builtin else _backend_adapter(service)
+    else:
+        if not isinstance(service, type) or not issubclass(service, ServiceFileSystem):
+            raise TypeError("Expected a ServiceFileSystem subclass")
+        adapter = service
+
+    declared = adapter.protocol
+    primary = declared if isinstance(declared, str) else declared[0]
+    name = primary if protocol is None else protocol
+    if name != primary:
+        adapter = _protocol_adapter(adapter, name)
+
+    if not clobber and name not in _registry and name in known_implementations:
+        try:
+            get_filesystem_class(name)
+        except ImportError as err:
+            raise ValueError(
+                f"An implementation for {name!r} is already registered"
+            ) from err
+    register_implementation(name, adapter, clobber=clobber)
+    entry = _BUILTIN_BY_NAME.get(name)
+    if entry is not None and entry.adapter is adapter:
+        _REGISTERED.pop(name, None)
+    else:
+        _REGISTERED[name] = adapter
+    return adapter
+
+
+@overload
+def register_service[S: ServiceFileSystem](
+    service: type[S],
+    *,
+    protocol: str | None = None,
+    clobber: bool = False,
+) -> type[S]: ...
+
+
+@overload
+def register_service(
+    service: str,
+    *,
+    protocol: str | None = None,
+    clobber: bool = False,
+) -> type[ServiceFileSystem]: ...
+
+
+@overload
+def register_service[S: ServiceFileSystem](
+    service: None = None,
+    *,
+    protocol: str | None = None,
+    clobber: bool = False,
+) -> Callable[[type[S]], type[S]]: ...
+
+
+def register_service[S: ServiceFileSystem](
+    service: str | type[S] | None = None,
+    *,
+    protocol: str | None = None,
+    clobber: bool = False,
+) -> type[ServiceFileSystem] | Callable[[type[S]], type[S]]:
+    """Register an OpenDAL backend name or a ServiceFileSystem subclass with fsspec."""
+    if service is None:
+
+        def decorator(cls: type[S]) -> type[S]:
+            return cast(type[S], _register(cls, protocol=protocol, clobber=clobber))
+
+        return decorator
+    return _register(service, protocol=protocol, clobber=clobber)
+
+
+class ProtocolOverride:
+    """Restore fsspec's loaded implementations after a protocol override."""
+
+    def __init__(self, implementations: dict[str, type[ServiceFileSystem]]) -> None:
+        self._previous = {name: _registry.get(name) for name in implementations}
+        for name, adapter in implementations.items():
+            register_implementation(name, adapter, clobber=True)
+
+    def restore(self) -> None:
+        """Restore the implementations that were active before this override."""
+        for name, adapter in self._previous.items():
+            if adapter is None:
+                _registry.pop(name, None)
+            else:
+                _registry[name] = adapter
+        self._previous.clear()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.restore()
+
+
+def override_protocols(*protocols: str) -> ProtocolOverride:
+    """Opt in to using OpenDAL for one or more built-in native protocols."""
+    implementations = {}
+    for name in protocols or tuple(entry.service for entry in _BUILTIN_SERVICES):
+        entry = _BUILTIN_BY_NAME.get(name)
+        if entry is None or entry.native_adapter is None:
+            raise ServiceNotFoundError(f"No native adapter for {name!r}")
+        aliases = (
+            (name,)
+            if name != entry.service and name in entry.native_protocols
+            else entry.native_protocols
+        )
+        implementations.update(dict.fromkeys(aliases, entry.native_adapter))
+    return ProtocolOverride(implementations)

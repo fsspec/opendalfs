@@ -12,9 +12,9 @@ works for configured storage services.
 import fsspec
 import pandas as pd
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-protocol = register_opendal_service("memory")
+protocol = register_service("memory").protocol
 fs = fsspec.filesystem(protocol)
 fs.pipe_file("data/events.csv", b"name,value\nalice,1\nbob,2\n")
 

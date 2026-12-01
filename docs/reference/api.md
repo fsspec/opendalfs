@@ -11,12 +11,12 @@ Inherited filesystem operations follow the
 .. autoclass:: opendalfs.OpendalFileSystem
    :members:
    :show-inheritance:
+
+.. autoclass:: opendalfs.ServiceFileSystem
 ```
 
 ## Protocol registration
 
 ```{eval-rst}
-.. autofunction:: opendalfs.register_opendal_service
-
-.. autofunction:: opendalfs.register_opendal_protocols
+.. autofunction:: opendalfs.register_service
 ```

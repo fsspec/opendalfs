@@ -9,9 +9,9 @@ an explicit filesystem for Parquet datasets.
 import dask.dataframe as dd
 import fsspec
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-protocol = register_opendal_service("memory")
+protocol = register_service("memory").protocol
 fs = fsspec.filesystem(protocol)
 fs.pipe_file("events/2026-01.csv", b"name,value\nalice,1\n")
 fs.pipe_file("events/2026-02.csv", b"name,value\nbob,2\n")

@@ -13,11 +13,11 @@ import asyncio
 import fsspec
 from prefect.filesystems import RemoteFileSystem
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
 
 async def main():
-    protocol = register_opendal_service("memory")
+    protocol = register_service("memory").protocol
     fs = fsspec.filesystem(protocol, skip_instance_cache=True)
     basepath = "opendal+memory://prefect/storage"
     remote = RemoteFileSystem(basepath=basepath, settings=fs.storage_options)

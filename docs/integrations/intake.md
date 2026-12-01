@@ -10,9 +10,9 @@ import fsspec
 import intake
 import pandas as pd
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-register_opendal_service("memory")
+register_service("memory")
 catalog_url = "opendal+memory:///intake/catalog.yml"
 data_url = "opendal+memory:///intake/data.csv"
 
