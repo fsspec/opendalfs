@@ -14,6 +14,7 @@ fsspec discovers these protocols when `opendalfs` is installed.
 | `opendal+cos` | `cos` | Bucket |
 | `opendal+obs` | `obs` | Bucket |
 | `opendal+tos` | `tos` | Bucket |
+| `opendal+huggingface` | `huggingface` | Repository (`[datasets\|spaces\|models/]owner/repo[@rev]`) |
 
 The prefixed protocols coexist with native registrations such as the
 `s3fs` implementation of `s3://`.
@@ -33,6 +34,7 @@ URLs in the current Python process.
 | `"cos"` | `cos` |
 | `"obs"` | `obs` |
 | `"tos"` | `tos`, `tosfs` |
+| `"huggingface"` | `hf` |
 
 Pass a service name to override all its aliases, or pass an individual alias
 such as `"s3a"` or `"gs"` to override only that protocol. Call

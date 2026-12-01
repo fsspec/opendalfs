@@ -11,6 +11,7 @@ from opendalfs import (
     AzBlobFileSystem,
     COSFileSystem,
     GCSFileSystem,
+    HuggingFaceFileSystem,
     OBSFileSystem,
     OSSFileSystem,
     S3FileSystem,
@@ -39,6 +40,7 @@ def test_installed_protocols_and_registry_lookup():
         ("opendal+cos", COSFileSystem),
         ("opendal+obs", OBSFileSystem),
         ("opendal+tos", TOSFileSystem),
+        ("opendal+huggingface", HuggingFaceFileSystem),
     ):
         adapter = get_service(protocol)
         assert issubclass(adapter, expected)
@@ -49,6 +51,7 @@ def test_installed_protocols_and_registry_lookup():
         "azblob",
         "cos",
         "gcs",
+        "huggingface",
         "obs",
         "oss",
         "s3",
@@ -64,6 +67,8 @@ def test_installed_protocols_and_registry_lookup():
     assert get_service("obs") is OBSFileSystem
     assert get_service("tos") is TOSFileSystem
     assert get_service("tosfs") is TOSFileSystem
+    assert get_service("hf") is HuggingFaceFileSystem
+    assert get_service("huggingface") is HuggingFaceFileSystem
     with pytest.raises(ServiceNotFoundError):
         get_service("unknown-service")
 
@@ -154,6 +159,32 @@ def test_cloud_bucket_adapters_override_and_scope(service, proto, adapter, extra
     pinned = adapter(bucket="my-bucket", **extra)
     with pytest.raises(BucketScopeError, match="other-bucket"):
         pinned.open(f"{proto}://other-bucket/key", "rb")
+
+
+def test_huggingface_override_and_repo_routing():
+    with override_protocols("hf"):
+        fs, path = url_to_fs("hf://datasets/org/my-ds@v1/data/train.parquet")
+        assert isinstance(fs, HuggingFaceFileSystem)
+        assert path == "datasets/org/my-ds@v1/data/train.parquet"
+        assert (
+            fs.unstrip_protocol(path) == "hf://datasets/org/my-ds@v1/data/train.parquet"
+        )
+
+        model_fs, model_path = url_to_fs("hf://org/my-model/config.json")
+        assert model_fs.unstrip_protocol(model_path) == "hf://org/my-model/config.json"
+
+    with pytest.raises(UnsupportedOperationError, match="repository-scoped"):
+        HuggingFaceFileSystem().ls("datasets")
+
+    pinned = HuggingFaceFileSystem(repo_id="org/my-ds", repo_type="dataset")
+    assert (
+        pinned.unstrip_protocol("data/train.parquet")
+        == "hf://datasets/org/my-ds/data/train.parquet"
+    )
+    with pytest.raises(BucketScopeError, match="other/ds"):
+        pinned.open("hf://datasets/other/ds/file.txt", "rb")
+    with pytest.raises(BucketScopeError, match="model"):
+        pinned.open("hf://org/my-ds/file.txt", "rb")
 
 
 def test_native_override_context():

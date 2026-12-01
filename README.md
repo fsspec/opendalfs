@@ -51,9 +51,10 @@ opendal+webdav:///path/to/file
 opendal+cos://my-bucket/path/to/file
 opendal+obs://my-bucket/path/to/file
 opendal+tos://my-bucket/path/to/file
+opendal+huggingface://datasets/owner/repo/path/to/file
 ```
 
-The prefixed protocols coexist with `s3fs`, `gcsfs`, `adlfs`, `ossfs`, and `webdav4`.
+The prefixed protocols coexist with `s3fs`, `gcsfs`, `adlfs`, `ossfs`, `webdav4`, `tosfs`, and `huggingface_hub`.
 The bucket or container in each URL selects where the operation runs.
 
 ```python
