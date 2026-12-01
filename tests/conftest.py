@@ -224,18 +224,24 @@ def webdav_fs(webdav_server, webdav_config):
     cleanup_root(webdav_config, root)
 
 
-@pytest.fixture
-def oss_fs():
-    """Create the canonical-path OSS service adapter when OSS env vars are configured."""
-    endpoint = os.getenv("OPENDAL_OSS_ENDPOINT")
-    bucket = os.getenv("OPENDAL_OSS_BUCKET")
+def _cloud_bucket_fs(
+    service: str,
+    *,
+    env_options: dict[str, str],
+    anonymous_default: bool = True,
+):
+    prefix_env = f"OPENDAL_{service.upper()}"
+    endpoint = os.getenv(f"{prefix_env}_ENDPOINT")
+    bucket = os.getenv(f"{prefix_env}_BUCKET")
     if not endpoint or not bucket:
-        if _require_service("oss", emulated=False):
+        if _require_service(service, emulated=False):
             pytest.fail(
-                "Required OSS service is unconfigured; set OPENDAL_OSS_ENDPOINT and OPENDAL_OSS_BUCKET"
+                f"Required {service.upper()} service is unconfigured; "
+                f"set {prefix_env}_ENDPOINT and {prefix_env}_BUCKET"
             )
         raise pytest.skip.Exception(
-            "OSS is unconfigured; set OPENDAL_OSS_ENDPOINT and OPENDAL_OSS_BUCKET"
+            f"{service.upper()} is unconfigured; "
+            f"set {prefix_env}_ENDPOINT and {prefix_env}_BUCKET"
         )
 
     options: dict[str, Any] = {
@@ -243,21 +249,76 @@ def oss_fs():
         "endpoint": endpoint,
         "asynchronous": False,
     }
-    for env_name, opt_name in (
-        ("OPENDAL_OSS_ACCESS_KEY_ID", "access_key_id"),
-        ("OPENDAL_OSS_ACCESS_KEY_SECRET", "access_key_secret"),
-        ("OPENDAL_OSS_SECURITY_TOKEN", "security_token"),
-    ):
-        if value := os.getenv(env_name):
+    has_creds = False
+    for env_suffix, opt_name in env_options.items():
+        if value := os.getenv(f"{prefix_env}_{env_suffix}"):
             options[opt_name] = value
-    if "access_key_id" not in options:
+            if opt_name in {"access_key_id", "secret_id"}:
+                has_creds = True
+    if anonymous_default and not has_creds:
         options["skip_signature"] = "true"
 
     prefix = f"opendalfs-test-{uuid4().hex}"
-    fs = get_service("opendal+oss")(**options)
-    yield fs, f"{bucket}/{prefix}"
-    if fs.exists(f"{bucket}/{prefix}"):
-        fs.rm(f"{bucket}/{prefix}", recursive=True)
+    fs = get_service(f"opendal+{service}")(**options)
+    try:
+        yield fs, f"{bucket}/{prefix}"
+    finally:
+        if fs.exists(f"{bucket}/{prefix}"):
+            fs.rm(f"{bucket}/{prefix}", recursive=True)
+
+
+@pytest.fixture
+def oss_fs():
+    """Create the OSS adapter when OPENDAL_OSS_* env vars are configured."""
+    yield from _cloud_bucket_fs(
+        "oss",
+        env_options={
+            "ACCESS_KEY_ID": "access_key_id",
+            "ACCESS_KEY_SECRET": "access_key_secret",
+            "SECURITY_TOKEN": "security_token",
+        },
+    )
+
+
+@pytest.fixture
+def cos_fs():
+    """Create the COS adapter when OPENDAL_COS_* env vars are configured."""
+    yield from _cloud_bucket_fs(
+        "cos",
+        env_options={
+            "SECRET_ID": "secret_id",
+            "SECRET_KEY": "secret_key",
+            "SECURITY_TOKEN": "security_token",
+        },
+        anonymous_default=False,
+    )
+
+
+@pytest.fixture
+def obs_fs():
+    """Create the OBS adapter when OPENDAL_OBS_* env vars are configured."""
+    yield from _cloud_bucket_fs(
+        "obs",
+        env_options={
+            "ACCESS_KEY_ID": "access_key_id",
+            "SECRET_ACCESS_KEY": "secret_access_key",
+            "SECURITY_TOKEN": "security_token",
+        },
+    )
+
+
+@pytest.fixture
+def tos_fs():
+    """Create the TOS adapter when OPENDAL_TOS_* env vars are configured."""
+    yield from _cloud_bucket_fs(
+        "tos",
+        env_options={
+            "REGION": "region",
+            "ACCESS_KEY_ID": "access_key_id",
+            "SECRET_ACCESS_KEY": "secret_access_key",
+            "SECURITY_TOKEN": "security_token",
+        },
+    )
 
 
 @pytest.fixture
