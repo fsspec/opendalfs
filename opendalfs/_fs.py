@@ -14,7 +14,7 @@ from fsspec.callbacks import DEFAULT_CALLBACK
 from fsspec.implementations.local import trailing_sep
 from fsspec.utils import stringify_path, tokenize
 from opendal import AsyncOperator, Operator
-from opendal.exceptions import NotFound
+from opendal.exceptions import NotFound, Unsupported
 
 from ._file import (
     OpendalAsyncBufferedFile,
@@ -24,7 +24,7 @@ from ._file import (
 )
 from ._options import OpendalFSOptions
 from ._pool import build_operator
-from .errors import UnsupportedOperationError, translate_error
+from .errors import _OPENDAL_ERRORS, _to_os_error
 
 logger = logging.getLogger("opendalfs")
 
@@ -159,10 +159,11 @@ class OpendalFileSystem(AsyncFileSystem):
 
         if path and not path.endswith("/"):
             try:
-                with translate_error(path):
-                    metadata = await self.async_fs.stat(path)
-            except FileNotFoundError:
+                metadata = await self.async_fs.stat(path)
+            except NotFound:
                 pass
+            except _OPENDAL_ERRORS as err:
+                raise _to_os_error(err, path) from err
             else:
                 info = self._info_from_metadata(path, metadata)
                 if info["type"] != "directory":
@@ -171,7 +172,7 @@ class OpendalFileSystem(AsyncFileSystem):
                     return out if detail else [info["name"]]
 
         out: list[dict[str, Any]] = []
-        with translate_error(path):
+        try:
             lister = await self.async_fs.list(self._directory_path(path))
             async for entry in lister:
                 info = self._info_from_metadata(entry.path, entry.metadata)
@@ -183,6 +184,8 @@ class OpendalFileSystem(AsyncFileSystem):
                 )
                 if not is_listed_directory:
                     out.append(info)
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, path) from err
 
         self.dircache[cache_path] = out
         return out if detail else [info["name"] for info in out]
@@ -222,7 +225,7 @@ class OpendalFileSystem(AsyncFileSystem):
                 if not exact:
                     return {"name": canonical_path, "size": 0, "type": "directory"}
 
-        with translate_error(path):
+        try:
             try:
                 info = await self.async_fs.stat(path)
             except NotFound as err:
@@ -242,6 +245,8 @@ class OpendalFileSystem(AsyncFileSystem):
                     return {"name": canonical_path, "size": 0, "type": "directory"}
 
             raise missing
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, path) from err
 
     async def _mkdir(self, path: str, create_parents: bool = True, **kwargs) -> None:
         """Create directory"""
@@ -256,8 +261,10 @@ class OpendalFileSystem(AsyncFileSystem):
         if not self.async_fs.capability().create_dir:
             return
 
-        with translate_error(path):
+        try:
             await self.async_fs.create_dir(self._directory_path(base))
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, path) from err
         self.invalidate_cache(path)
 
     async def _makedirs(self, path: str, exist_ok: bool = False) -> None:
@@ -278,8 +285,10 @@ class OpendalFileSystem(AsyncFileSystem):
         if await self._ls(path, detail=False, refresh=True):
             raise OSError(errno.ENOTEMPTY, "Directory not empty", path)
         operator_path = self._directory_path(self._to_operator_path(path).rstrip("/"))
-        with translate_error(path):
+        try:
             await self.async_fs.delete(operator_path)
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, path) from err
         self.invalidate_cache(path)
 
     rmdir = sync_wrapper(_rmdir)
@@ -297,8 +306,10 @@ class OpendalFileSystem(AsyncFileSystem):
             if info is not None and info["type"] == "directory"
             else operator_path
         )
-        with translate_error(path):
+        try:
             await self.async_fs.delete(operator_path)
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, path) from err
         self.invalidate_cache(path)
 
     async def _cp_file(self, path1: str, path2: str, **kwargs) -> None:
@@ -314,22 +325,30 @@ class OpendalFileSystem(AsyncFileSystem):
         # while OpenDAL's copy operation is intentionally file-only.
         if source_is_directory:
             if capability.create_dir:
-                with translate_error(path2):
+                try:
                     await self.async_fs.create_dir(self._directory_path(path2))
+                except _OPENDAL_ERRORS as err:
+                    raise _to_os_error(err, path2) from err
                 self.invalidate_cache(destination_parent)
             return
         if capability.copy:
-            with translate_error(path1):
+            try:
                 await self.async_fs.copy(path1, path2)
+            except _OPENDAL_ERRORS as err:
+                raise _to_os_error(err, path1) from err
         else:
             data = await self._read(path1)
-            with translate_error(path2):
+            try:
                 await self.async_fs.write(path2, data)
+            except _OPENDAL_ERRORS as err:
+                raise _to_os_error(err, path2) from err
         self.invalidate_cache(destination_parent)
 
     async def _read(self, path: str, **kwargs):
-        with translate_error(path):
+        try:
             return await self.async_fs.read(path, **kwargs)
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, path) from err
 
     async def _cat_file(
         self, path: str, start: int | None = None, end: int | None = None, **kwargs
@@ -342,8 +361,10 @@ class OpendalFileSystem(AsyncFileSystem):
         size = None
         negative_index_size = 0
         if (start is not None and start < 0) or (end is not None and end < 0):
-            with translate_error(path):
+            try:
                 info = await self.async_fs.stat(path)
+            except _OPENDAL_ERRORS as err:
+                raise _to_os_error(err, path) from err
             size = info.content_length
             negative_index_size = size
 
@@ -384,7 +405,7 @@ class OpendalFileSystem(AsyncFileSystem):
         info = await self._info(rpath)
         rpath = self._to_operator_path(rpath)
         callback.set_size(info["size"])
-        with translate_error(rpath):
+        try:
             reader = await self.async_fs.open(rpath, "rb")
             try:
                 with open(lpath, "wb") as target:
@@ -392,6 +413,8 @@ class OpendalFileSystem(AsyncFileSystem):
                         callback.relative_update(target.write(chunk))
             finally:
                 await reader.close()
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, rpath) from err
 
     async def _put_file(
         self,
@@ -414,7 +437,7 @@ class OpendalFileSystem(AsyncFileSystem):
         destination_parent = self._parent(rpath)
         rpath = self._to_operator_path(rpath)
         callback.set_size(os.path.getsize(lpath))
-        with translate_error(rpath):
+        try:
             writer = await self.async_fs.open(
                 rpath, "wb", **self._writer_options(self.async_fs, {}, False)
             )
@@ -425,6 +448,8 @@ class OpendalFileSystem(AsyncFileSystem):
                         callback.relative_update(len(chunk))
             finally:
                 await writer.close()
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, rpath) from err
         self.invalidate_cache(destination_parent)
 
     async def _pipe_file(
@@ -437,15 +462,19 @@ class OpendalFileSystem(AsyncFileSystem):
             raise FileExistsError(path)
         parent = self._parent(path)
         path = self._to_operator_path(path)
-        with translate_error(path, exclusive=exclusive):
+        try:
             await self.async_fs.write(path, value, if_not_exists=if_not_exists)
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, path, exclusive=exclusive) from err
         self.invalidate_cache(parent)
 
     async def _opendal_rename(self, source: str, target: str) -> None:
         source = self._to_operator_path(source)
         target = self._to_operator_path(target)
-        with translate_error(source):
+        try:
             await self.async_fs.rename(source, target)
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, source) from err
 
     def _open(
         self,
@@ -461,9 +490,12 @@ class OpendalFileSystem(AsyncFileSystem):
         operator_path = self._to_operator_path(path)
         # Match Python/fsspec's eager exclusive-create contract.  Backends with
         # conditional writes still enforce atomicity when the upload commits.
-        with translate_error(path):
-            if mode == "xb" and self.operator.exists(operator_path):
-                raise FileExistsError(path)
+        if mode == "xb":
+            try:
+                if self.operator.exists(operator_path):
+                    raise FileExistsError(path)
+            except _OPENDAL_ERRORS as err:
+                raise _to_os_error(err, path) from err
         return OpendalBufferedFile(
             self,
             path,
@@ -481,7 +513,7 @@ class OpendalFileSystem(AsyncFileSystem):
         path = self._strip_protocol(path)
         operator_path = self._to_operator_path(path)
 
-        with translate_error(path):
+        try:
             if mode == "xb" and await self.async_fs.exists(operator_path):
                 raise FileExistsError(path)
 
@@ -498,14 +530,18 @@ class OpendalFileSystem(AsyncFileSystem):
                     file.loc = info.content_length
                 except NotFound:
                     file.loc = 0
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, path) from err
 
         return file
 
     async def _modified(self, path: str):
         """Get modified time (async version)"""
         path = self._to_operator_path(path)
-        with translate_error(path):
+        try:
             info = await self.async_fs.stat(path)
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, path) from err
         return info.last_modified
 
     modified = sync_wrapper(_modified)
@@ -546,10 +582,11 @@ class OpendalFileSystem(AsyncFileSystem):
                 base = src.rstrip("/").split("/")[-1]
                 dst = dst.rstrip("/") + "/" + base
             try:
-                with translate_error(src):
-                    self.operator.rename(src, dst)
-            except UnsupportedOperationError:
+                self.operator.rename(src, dst)
+            except Unsupported:
                 pass
+            except _OPENDAL_ERRORS as err:
+                raise _to_os_error(err, src) from err
             else:
                 self.invalidate_cache(path1)
                 self.invalidate_cache(path2)

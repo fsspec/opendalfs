@@ -8,7 +8,7 @@ from typing import Any
 from opendal import AsyncOperator, Operator
 from opendal.layers import RetryLayer
 
-from .errors import translate_error
+from .errors import _OPENDAL_ERRORS, _to_os_error
 
 
 @dataclass(frozen=True)
@@ -20,11 +20,13 @@ class OperatorHandle:
 def build_operator(
     scheme: str, *args: Any, retries: int = 5, **kwargs: str
 ) -> OperatorHandle:
-    with translate_error():
+    try:
         async_op = AsyncOperator(scheme, *args, **kwargs)
         if retries > 0:
             async_op = async_op.layer(RetryLayer(max_times=retries))
         return OperatorHandle(async_op, async_op.to_operator())
+    except _OPENDAL_ERRORS as err:
+        raise _to_os_error(err) from err
 
 
 class OperatorPool:

@@ -7,7 +7,7 @@ from opendal.exceptions import NotFound
 from opendal.file import AsyncFile as OpendalAsyncFile
 from opendal.file import File as OpendalFile
 
-from .errors import translate_error
+from .errors import _OPENDAL_ERRORS, _to_os_error
 
 
 def _if_not_exists(operator: Operator | AsyncOperator, exclusive: bool) -> bool | None:
@@ -71,8 +71,10 @@ class OpendalBufferedFile(AbstractBufferedFile):
         if not (length := _range_length(start, end)):
             return b""
 
-        with translate_error(self.path):
+        try:
             return self.fs.operator.read(self._operator_path, offset=start, size=length)
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, self.path) from err
 
     def _upload_chunk(self, final: bool = False):
         """Upload partial chunk of data"""
@@ -81,39 +83,36 @@ class OpendalBufferedFile(AbstractBufferedFile):
 
         self.buffer.seek(0)
         chunk = self.buffer.read()
+        exclusive = self.mode == "xb"
 
-        if not chunk:
-            if not final:
-                return False
-            if self.mode == "ab" and self._append_via_write:
-                with translate_error(self.path):
+        try:
+            if not chunk:
+                if not final:
+                    return False
+                if self.mode == "ab" and self._append_via_write:
                     if not self.fs.operator.exists(self._operator_path):
                         self.fs.operator.write(self._operator_path, b"")
+                    return None
+                self._commit_upload()
                 return None
-            self._commit_upload()
-            return None
 
-        if self.mode == "ab" and self._append_via_write:
-            with translate_error(self.path):
+            if self.mode == "ab" and self._append_via_write:
                 self.fs.operator.write(self._operator_path, chunk, append=True)
-            return None
+                return None
 
-        if self._opendal_writer is None:
-            try:
-                with translate_error(self.path, exclusive=self.mode == "xb"):
-                    self._opendal_writer = self.fs.operator.open(
-                        self._operator_path,
-                        "wb",
-                        **self.fs._writer_options(
-                            self.fs.operator, self.kwargs, self.mode == "xb"
-                        ),
-                    )
-            except FileExistsError:
-                self.closed = True
-                raise
+            if self._opendal_writer is None:
+                self._opendal_writer = self.fs.operator.open(
+                    self._operator_path,
+                    "wb",
+                    **self.fs._writer_options(self.fs.operator, self.kwargs, exclusive),
+                )
 
-        with translate_error(self.path, exclusive=self.mode == "xb"):
             self._opendal_writer.write(chunk)
+        except _OPENDAL_ERRORS as err:
+            mapped = _to_os_error(err, self.path, exclusive=exclusive)
+            if isinstance(mapped, FileExistsError):
+                self.closed = True
+            raise mapped from err
 
         if final:
             self._commit_upload()
@@ -124,7 +123,7 @@ class OpendalBufferedFile(AbstractBufferedFile):
         if self._initiated:
             return
 
-        with translate_error(self.path):
+        try:
             if (
                 self.mode == "xb"
                 and not _if_not_exists(self.fs.operator, True)
@@ -154,6 +153,8 @@ class OpendalBufferedFile(AbstractBufferedFile):
                         )
                         self._opendal_writer.write(existing)
                         self.offset = len(existing)
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, self.path) from err
 
         self._initiated = True
 
@@ -163,23 +164,23 @@ class OpendalBufferedFile(AbstractBufferedFile):
             self.fs.invalidate_cache(self.fs._parent(self.path))
             return
 
+        exclusive = self.mode == "xb"
         writer = self._opendal_writer
         try:
-            with translate_error(self.path, exclusive=self.mode == "xb"):
-                if writer is None:
-                    self.fs.operator.write(
-                        self._operator_path,
-                        b"",
-                        if_not_exists=_if_not_exists(
-                            self.fs.operator, self.mode == "xb"
-                        ),
-                    )
-                else:
-                    writer.flush()
-                    writer.close()
-        except FileExistsError:
-            self.closed = True
-            raise
+            if writer is None:
+                self.fs.operator.write(
+                    self._operator_path,
+                    b"",
+                    if_not_exists=_if_not_exists(self.fs.operator, exclusive),
+                )
+            else:
+                writer.flush()
+                writer.close()
+        except _OPENDAL_ERRORS as err:
+            mapped = _to_os_error(err, self.path, exclusive=exclusive)
+            if isinstance(mapped, FileExistsError):
+                self.closed = True
+            raise mapped from err
         finally:
             self._opendal_writer = None
         self.fs.invalidate_cache(self.fs._parent(self.path))
@@ -194,8 +195,11 @@ class OpendalBufferedFile(AbstractBufferedFile):
         finally:
             if self._opendal_writer is not None:
                 try:
-                    with translate_error(self.path, exclusive=self.mode == "xb"):
-                        self._opendal_writer.close()
+                    self._opendal_writer.close()
+                except _OPENDAL_ERRORS as err:
+                    raise _to_os_error(
+                        err, self.path, exclusive=self.mode == "xb"
+                    ) from err
                 finally:
                     self._opendal_writer = None
 
@@ -245,10 +249,12 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
         if not (length := _range_length(start, end)):
             return b""
 
-        with translate_error(self.path):
+        try:
             return await self.fs.async_fs.read(
                 self._operator_path, offset=start, size=length
             )
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, self.path) from err
 
     async def _upload_chunk(self, final: bool = False):
         if not self._initiated:
@@ -257,38 +263,36 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
         self.buffer.seek(0)
         chunk = self.buffer.read()
 
-        if not chunk:
-            if not final:
-                return False
-            if self.mode == "ab" and self._append_via_write:
-                with translate_error(self.path):
+        try:
+            if not chunk:
+                if not final:
+                    return False
+                if self.mode == "ab" and self._append_via_write:
                     if not await self.fs.async_fs.exists(self._operator_path):
                         await self.fs.async_fs.write(self._operator_path, b"")
+                    return None
+                await self._commit_upload()
                 return None
-            await self._commit_upload()
-            return None
 
-        if self.mode == "ab" and self._append_via_write:
-            with translate_error(self.path):
+            if self.mode == "ab" and self._append_via_write:
                 await self.fs.async_fs.write(self._operator_path, chunk, append=True)
-            return None
+                return None
 
-        if self._opendal_writer is None:
-            try:
-                with translate_error(self.path, exclusive=self._exclusive_create):
-                    self._opendal_writer = await self.fs.async_fs.open(
-                        self._operator_path,
-                        "wb",
-                        **self.fs._writer_options(
-                            self.fs.async_fs, self.kwargs, self._exclusive_create
-                        ),
-                    )
-            except FileExistsError:
-                self.closed = True
-                raise
+            if self._opendal_writer is None:
+                self._opendal_writer = await self.fs.async_fs.open(
+                    self._operator_path,
+                    "wb",
+                    **self.fs._writer_options(
+                        self.fs.async_fs, self.kwargs, self._exclusive_create
+                    ),
+                )
 
-        with translate_error(self.path, exclusive=self._exclusive_create):
             await self._opendal_writer.write(chunk)
+        except _OPENDAL_ERRORS as err:
+            mapped = _to_os_error(err, self.path, exclusive=self._exclusive_create)
+            if isinstance(mapped, FileExistsError):
+                self.closed = True
+            raise mapped from err
 
         if final:
             await self._commit_upload()
@@ -298,7 +302,7 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
         if self._initiated:
             return
 
-        with translate_error(self.path):
+        try:
             if (
                 self._exclusive_create
                 and not _if_not_exists(self.fs.async_fs, True)
@@ -326,6 +330,8 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
                         )
                         await self._opendal_writer.write(existing)
                         self.offset = len(existing)
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, self.path) from err
 
         self._initiated = True
 
@@ -336,20 +342,21 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
 
         writer = self._opendal_writer
         try:
-            with translate_error(self.path, exclusive=self._exclusive_create):
-                if writer is None:
-                    await self.fs.async_fs.write(
-                        self._operator_path,
-                        b"",
-                        if_not_exists=_if_not_exists(
-                            self.fs.async_fs, self._exclusive_create
-                        ),
-                    )
-                else:
-                    await writer.close()
-        except FileExistsError:
-            self.closed = True
-            raise
+            if writer is None:
+                await self.fs.async_fs.write(
+                    self._operator_path,
+                    b"",
+                    if_not_exists=_if_not_exists(
+                        self.fs.async_fs, self._exclusive_create
+                    ),
+                )
+            else:
+                await writer.close()
+        except _OPENDAL_ERRORS as err:
+            mapped = _to_os_error(err, self.path, exclusive=self._exclusive_create)
+            if isinstance(mapped, FileExistsError):
+                self.closed = True
+            raise mapped from err
         finally:
             self._opendal_writer = None
         self.fs.invalidate_cache(self.fs._parent(self.path))
@@ -363,7 +370,10 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
         finally:
             if self._opendal_writer is not None:
                 try:
-                    with translate_error(self.path, exclusive=self._exclusive_create):
-                        await self._opendal_writer.close()
+                    await self._opendal_writer.close()
+                except _OPENDAL_ERRORS as err:
+                    raise _to_os_error(
+                        err, self.path, exclusive=self._exclusive_create
+                    ) from err
                 finally:
                     self._opendal_writer = None
