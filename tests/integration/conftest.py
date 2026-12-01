@@ -4,10 +4,10 @@ import pytest
 
 from opendalfs import register_service
 
-_CLOUD_BACKENDS = {"s3", "gcs", "azblob"}
+_CLOUD_BACKENDS = {"s3", "gcs", "azblob", "webdav"}
 
 
-@pytest.fixture(params=("memory", "fs", "s3", "gcs", "azblob"))
+@pytest.fixture(params=("memory", "fs", "s3", "gcs", "azblob", "webdav"))
 def opendal_backend(request):
     return request.param
 
@@ -21,7 +21,7 @@ def opendal_protocol(opendal_backend):
 
 @pytest.fixture
 def opendal_storage_options(
-    opendal_backend, tmp_path, s3_config, gcs_config, azblob_config
+    request, opendal_backend, tmp_path, s3_config, gcs_config, azblob_config
 ):
     if opendal_backend == "memory":
         return {}
@@ -40,6 +40,12 @@ def opendal_storage_options(
         return {
             "endpoint": gcs_config.endpoint,
             "token": "anon",
+        }
+    if opendal_backend == "webdav":
+        fs = request.getfixturevalue("webdav_fs")
+        return {
+            "endpoint": fs.storage_options["endpoint"],
+            "root": fs.storage_options["root"],
         }
     return {
         "endpoint": azblob_config.endpoint,

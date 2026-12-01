@@ -87,6 +87,18 @@ class _OSSFixtures(_OpendalFixtures):
         return fs
 
 
+class _WebDAVFixtures(_OpendalFixtures):
+    """Configure the OpenDAL WebDAV backend against nginx-webdav for acceptance tests."""
+
+    @pytest.fixture
+    def fs_path(self):
+        return "/contract"
+
+    @pytest.fixture
+    def fs(self, webdav_fs):
+        return webdav_fs
+
+
 class TestMemoryCopy(AbstractCopyTests, _MemoryFixtures):
     pass
 
@@ -184,6 +196,26 @@ class TestOSSPipe(AbstractPipeTests, _OSSFixtures):
 
 
 class TestOSSOpen(AbstractOpenTests, _OSSFixtures):
+    pass
+
+
+class TestWebDAVCopy(AbstractCopyTests, _WebDAVFixtures):
+    pass
+
+
+class TestWebDAVGet(AbstractGetTests, _WebDAVFixtures):
+    pass
+
+
+class TestWebDAVPut(AbstractPutTests, _WebDAVFixtures):
+    pass
+
+
+class TestWebDAVPipe(AbstractPipeTests, _WebDAVFixtures):
+    pass
+
+
+class TestWebDAVOpen(AbstractOpenTests, _WebDAVFixtures):
     pass
 
 

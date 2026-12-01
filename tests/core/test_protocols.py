@@ -13,6 +13,7 @@ from opendalfs import (
     OSSFileSystem,
     S3FileSystem,
     ServiceFileSystem,
+    WebDAVFileSystem,
     all_services,
     get_service,
     override_protocols,
@@ -31,17 +32,19 @@ def test_installed_protocols_and_registry_lookup():
         ("opendal+gcs", GCSFileSystem),
         ("opendal+azblob", AzBlobFileSystem),
         ("opendal+oss", OSSFileSystem),
+        ("opendal+webdav", WebDAVFileSystem),
     ):
         adapter = get_service(protocol)
         assert issubclass(adapter, expected)
         assert get_filesystem_class(protocol) is adapter
 
     assert get_filesystem_class("s3") is S3FSFileSystem
-    assert {"azblob", "gcs", "oss", "s3"} <= set(all_services())
+    assert {"azblob", "gcs", "oss", "s3", "webdav"} <= set(all_services())
     assert get_service("s3") is S3FileSystem
     assert get_service("gs") is GCSFileSystem
     assert get_service("abfs") is AzBlobFileSystem
     assert get_service("oss") is OSSFileSystem
+    assert get_service("webdav") is WebDAVFileSystem
     with pytest.raises(ServiceNotFoundError):
         get_service("unknown-service")
 
@@ -66,6 +69,24 @@ def test_oss_override_and_scope_routing():
 
     with pytest.raises(ValueError, match="Conflicting values"):
         OSSFileSystem(key="a", access_key_id="b")
+
+
+def test_webdav_override_and_roundtrip(webdav_fs):
+    options = {
+        "base_url": webdav_fs.storage_options["endpoint"],
+        "root": webdav_fs.storage_options["root"],
+        "default_block_size": 4096,
+    }
+    with override_protocols("webdav"):
+        url = "webdav:///reports/summary.txt"
+        fs, path = url_to_fs(url, **options)
+        assert isinstance(fs, WebDAVFileSystem)
+        assert fs.unstrip_protocol(path) == url
+        with fsspec.open(url, "wb", **options) as stream:
+            assert stream.blocksize == 4096
+            stream.write(b"hello webdav")
+        assert fs.cat_file(path) == b"hello webdav"
+        assert fs.ls("/reports", detail=False) == ["/reports/summary.txt"]
 
 
 def test_native_override_context():

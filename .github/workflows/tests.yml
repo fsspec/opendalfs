@@ -21,6 +21,7 @@ env:
   OPENDAL_GCS_BUCKET: test-bucket
   OPENDAL_AZBLOB_ENDPOINT: http://127.0.0.1:10000/devstoreaccount1
   OPENDAL_AZBLOB_CONTAINER: test-container
+  OPENDAL_WEBDAV_ENDPOINT: http://127.0.0.1:8088
 
 jobs:
   quality:
@@ -182,6 +183,32 @@ jobs:
       - name: Run AzBlob integration tests
         run: >-
           just integration-azblob
+          --ignore=tests/integration/{airflow,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
+
+  integration-webdav:
+    name: WebDAV integration (nginx-webdav)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install just
+        uses: extractions/setup-just@v4
+        with:
+          just-version: "1.58.0"
+
+      - name: Install the project
+        run: just install
+
+      - name: Run WebDAV integration tests
+        run: >-
+          just integration-webdav
           --ignore=tests/integration/{airflow,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
 
   downstream-integration:

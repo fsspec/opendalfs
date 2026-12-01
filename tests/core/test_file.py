@@ -5,7 +5,9 @@ import gc
 import pytest
 
 
-def _skip_if_gcs_emulator(fs, gcs_config) -> None:
+def _require_multipart_write(fs, gcs_config) -> None:
+    if not fs.operator.capability().write_can_multi:
+        pytest.skip(f"{fs.scheme} does not support multipart writes")
     if (
         fs.scheme == "gcs"
         and gcs_config.endpoint.rstrip("/") != "https://storage.googleapis.com"
@@ -51,7 +53,7 @@ def test_open_append(any_fs):
 
 
 def test_open_write_concurrent_roundtrip(any_fs, gcs_config):
-    _skip_if_gcs_emulator(any_fs, gcs_config)
+    _require_multipart_write(any_fs, gcs_config)
     data = b"x" * (6 * 2**20 + 7)
     with any_fs.open(
         "concurrent.bin", "wb", write_concurrent=4, write_chunk=5 * 2**20
@@ -133,7 +135,7 @@ async def test_cat_file_ranges_async(any_async_fs):
 
 @pytest.mark.asyncio
 async def test_open_async_write_concurrent_roundtrip(any_async_fs, gcs_config):
-    _skip_if_gcs_emulator(any_async_fs, gcs_config)
+    _require_multipart_write(any_async_fs, gcs_config)
     data = b"y" * (6 * 2**20 + 3)
     async with await any_async_fs.open_async(
         "concurrent.bin", "wb", write_concurrent=4, write_chunk=5 * 2**20

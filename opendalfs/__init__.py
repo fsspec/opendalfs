@@ -11,6 +11,7 @@ from .services import (
     OSSFileSystem,
     S3FileSystem,
     ServiceFileSystem,
+    WebDAVFileSystem,
 )
 
 __all__ = [
@@ -20,6 +21,7 @@ __all__ = [
     "OpendalFileSystem",
     "S3FileSystem",
     "ServiceFileSystem",
+    "WebDAVFileSystem",
     "all_services",
     "get_service",
     "override_protocols",

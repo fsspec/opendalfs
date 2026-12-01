@@ -26,6 +26,8 @@ options.
 .. autoclass:: opendalfs.AzBlobFileSystem
 
 .. autoclass:: opendalfs.OSSFileSystem
+
+.. autoclass:: opendalfs.WebDAVFileSystem
 ````
 
 ## Service lookup and registration

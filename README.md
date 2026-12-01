@@ -47,9 +47,10 @@ opendal+s3://my-bucket/path/to/file
 opendal+gcs://my-bucket/path/to/file
 opendal+azblob://my-container/path/to/file
 opendal+oss://my-bucket/path/to/file
+opendal+webdav:///path/to/file
 ```
 
-The prefixed protocols coexist with `s3fs`, `gcsfs`, `adlfs`, and `ossfs`.
+The prefixed protocols coexist with `s3fs`, `gcsfs`, `adlfs`, `ossfs`, and `webdav4`.
 The bucket or container in each URL selects where the operation runs.
 
 ```python

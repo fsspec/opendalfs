@@ -32,7 +32,7 @@ test *args:
 
 # Run tests that do not require external storage services.
 unit *args:
-    uv run pytest -v -k "not s3 and not gcs and not azblob and not TestOSS" "$@"
+    uv run pytest -v -k "not s3 and not gcs and not azblob and not webdav and not TestOSS" "$@"
 
 # Run the test suite with a managed Silo S3 service.
 integration *args:
@@ -58,7 +58,15 @@ integration-azblob *args:
     docker compose up -d --wait azurite
     OPENDALFS_REQUIRE_SERVICES=azblob uv run pytest -v -k "azblob" "$@"
 
-# Run tests with all managed storage emulators (Silo, fake-gcs-server, Azurite).
+# Run WebDAV tests with a managed nginx-webdav server.
+integration-webdav *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    trap 'docker compose down --volumes' EXIT
+    docker compose up -d --wait webdav
+    OPENDALFS_REQUIRE_SERVICES=webdav uv run pytest -v -k "webdav" "$@"
+
+# Run tests with all managed storage emulators (Silo, fake-gcs-server, Azurite, WebDAV).
 integration-all *args:
     #!/usr/bin/env bash
     set -euo pipefail

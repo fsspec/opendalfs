@@ -10,6 +10,7 @@ fsspec discovers these protocols when `opendalfs` is installed.
 | `opendal+gcs` | `gcs` | Bucket |
 | `opendal+azblob` | `azblob` | Container |
 | `opendal+oss` | `oss` | Bucket |
+| `opendal+webdav` | `webdav` | None (endpoint-scoped) |
 
 The prefixed protocols coexist with native registrations such as the
 `s3fs` implementation of `s3://`.
@@ -25,6 +26,7 @@ URLs in the current Python process.
 | `"gcs"` | `gs`, `gcs` |
 | `"azblob"` | `az`, `abfs`, `abfss` |
 | `"oss"` | `oss` |
+| `"webdav"` | `webdav` |
 
 Pass a service name to override all its aliases, or pass an individual alias
 such as `"s3a"` or `"gs"` to override only that protocol. Call

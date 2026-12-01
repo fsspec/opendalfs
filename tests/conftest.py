@@ -32,6 +32,12 @@ from tests.utils.gcs import (
     delete_test_bucket as delete_gcs_bucket,
 )
 from tests.utils.s3 import S3Config, cleanup_bucket, create_test_bucket, get_s3_client
+from tests.utils.webdav import (
+    WebDAVConfig,
+    check_webdav_server,
+    cleanup_root,
+    create_test_root,
+)
 
 
 @dataclass(frozen=True)
@@ -183,6 +189,41 @@ def azblob_fs(azblob_server, azblob_config):
     cleanup_container(azblob_config)
 
 
+@pytest.fixture(scope="session")
+def webdav_config():
+    return WebDAVConfig.from_env()
+
+
+@pytest.fixture(scope="session")
+def webdav_server(webdav_config):
+    """Ensure the WebDAV test server is reachable, or skip locally when optional."""
+    try:
+        check_webdav_server(webdav_config)
+    except OSError as err:
+        if _require_service("webdav"):
+            pytest.fail(
+                f"Required WebDAV service is unavailable at {webdav_config.endpoint}: {err}"
+            )
+        raise pytest.skip.Exception(
+            "WebDAV server is unavailable; run with just integration-webdav"
+        ) from None
+
+
+@pytest.fixture
+def webdav_fs(webdav_server, webdav_config):
+    """Create an isolated WebDAV service adapter."""
+    root = f"/opendalfs-{uuid4().hex}"
+    create_test_root(webdav_config, root)
+    fs = get_service("opendal+webdav")(
+        endpoint=webdav_config.endpoint,
+        root=root,
+        asynchronous=False,
+        skip_instance_cache=True,
+    )
+    yield fs
+    cleanup_root(webdav_config, root)
+
+
 @pytest.fixture
 def oss_fs():
     """Create the canonical-path OSS service adapter when OSS env vars are configured."""
@@ -248,20 +289,20 @@ def _build_backend_fs(request, tmp_path, *, asynchronous: bool) -> OpendalFileSy
     options = {
         key: value
         for key, value in svc_fs.storage_options.items()
-        if key != "asynchronous"
+        if key not in {"asynchronous", "skip_instance_cache"}
     }
     return OpendalFileSystem(
         backend, **options, asynchronous=asynchronous, skip_instance_cache=True
     )
 
 
-@pytest.fixture(params=["memory", "fs", "s3", "gcs", "azblob"])
+@pytest.fixture(params=["memory", "fs", "s3", "gcs", "azblob", "webdav"])
 def any_fs(request, tmp_path):
     """Parametrized bare-path sync filesystem across all local and emulated backends."""
     return _build_backend_fs(request, tmp_path, asynchronous=False)
 
 
-@pytest.fixture(params=["memory", "fs", "s3", "gcs", "azblob"])
+@pytest.fixture(params=["memory", "fs", "s3", "gcs", "azblob", "webdav"])
 def any_async_fs(request, tmp_path):
     """Parametrized bare-path async filesystem across all local and emulated backends."""
     return _build_backend_fs(request, tmp_path, asynchronous=True)
