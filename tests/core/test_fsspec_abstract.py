@@ -173,17 +173,18 @@ def test_makedirs_rejects_existing_file(any_fs):
         any_fs.makedirs("already-a-file", exist_ok=True)
 
 
-def test_s3_change_tokens_reflect_same_size_overwrite_after_listing(s3_fs):
-    s3_fs.pipe_file("cached", b"old")
-    s3_fs.ls("")
-    old_checksum = s3_fs.checksum("cached")
-    old_ukey = s3_fs.ukey("cached")
+def test_change_tokens_reflect_same_size_overwrite_after_listing(cloud_service):
+    fs = cloud_service.pinned_fs
+    fs.pipe_file("cached", b"old")
+    fs.ls("")
+    old_checksum = fs.checksum("cached")
+    old_ukey = fs.ukey("cached")
 
-    s3_fs.pipe_file("cached", b"new")
+    fs.pipe_file("cached", b"new")
 
-    assert s3_fs.cat_file("cached") == b"new"
-    assert s3_fs.checksum("cached") != old_checksum
-    assert s3_fs.ukey("cached") != old_ukey
+    assert fs.cat_file("cached") == b"new"
+    assert fs.checksum("cached") != old_checksum
+    assert fs.ukey("cached") != old_ukey
 
 
 def test_checksum_is_available_without_backend_etag(memory_fs):

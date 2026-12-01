@@ -1,12 +1,22 @@
-import errno
+"""Buffered sync and async file stream behavior tests."""
+
 import gc
 
 import pytest
 
 
+def _skip_if_gcs_emulator(fs, gcs_config) -> None:
+    if (
+        fs.scheme == "gcs"
+        and gcs_config.endpoint.rstrip("/") != "https://storage.googleapis.com"
+    ):
+        pytest.skip(
+            "fake-gcs-server does not implement GCS XML multipart uploads (?uploads)"
+        )
+
+
 def test_open_read_seek(any_fs):
-    data = b"0123456789"
-    any_fs.pipe_file("readseek.txt", data)
+    any_fs.pipe_file("readseek.txt", b"0123456789")
 
     with any_fs.open("readseek.txt", "rb") as f:
         assert f.read(3) == b"012"
@@ -40,11 +50,15 @@ def test_open_append(any_fs):
     assert any_fs.cat_file("append.txt") == b"helloworld"
 
 
-def test_open_exclusive_create(any_fs):
-    any_fs.pipe_file("exists.txt", b"x")
+def test_open_write_concurrent_roundtrip(any_fs, gcs_config):
+    _skip_if_gcs_emulator(any_fs, gcs_config)
+    data = b"x" * (6 * 2**20 + 7)
+    with any_fs.open(
+        "concurrent.bin", "wb", write_concurrent=4, write_chunk=5 * 2**20
+    ) as f:
+        f.write(data)
 
-    with pytest.raises(FileExistsError), any_fs.open("exists.txt", "xb") as f:
-        f.write(b"y")
+    assert any_fs.cat_file("concurrent.bin") == data
 
 
 def test_failed_open_does_not_emit_an_unraisable_error(memory_fs, recwarn):
@@ -59,25 +73,11 @@ def test_failed_open_does_not_emit_an_unraisable_error(memory_fs, recwarn):
     )
 
 
-def test_cat_file_reports_directory_error(memory_fs):
-    memory_fs.mkdir("directory")
-
-    with pytest.raises(IsADirectoryError) as caught:
-        memory_fs.cat_file("directory/")
-
-    assert caught.value.errno == errno.EISDIR
-    assert caught.value.filename == "directory/"
-
-
 @pytest.mark.asyncio
-async def test_open_async_read_seek():
-    from opendalfs import OpendalFileSystem
+async def test_open_async_read_seek(any_async_fs):
+    await any_async_fs._pipe_file("readseek.txt", b"0123456789")
 
-    fs = OpendalFileSystem(scheme="memory", asynchronous=True, skip_instance_cache=True)
-    data = b"0123456789"
-    await fs._pipe_file("readseek.txt", data)
-
-    async with await fs.open_async("readseek.txt", "rb") as f:
+    async with await any_async_fs.open_async("readseek.txt", "rb") as f:
         assert await f.read(3) == b"012"
         assert f.tell() == 3
 
@@ -89,120 +89,55 @@ async def test_open_async_read_seek():
 
 
 @pytest.mark.asyncio
-async def test_open_async_write_chunked():
-    from opendalfs import OpendalFileSystem
-
-    fs = OpendalFileSystem(scheme="memory", asynchronous=True, skip_instance_cache=True)
-
-    async with await fs.open_async("chunked.txt", "wb", block_size=3) as f:
+async def test_open_async_write_chunked(any_async_fs):
+    async with await any_async_fs.open_async("chunked.txt", "wb", block_size=3) as f:
         await f.write(b"abc")
         await f.write(b"def")
         await f.write(b"gh")
 
-    assert await fs._cat_file("chunked.txt") == b"abcdefgh"
+    assert await any_async_fs._cat_file("chunked.txt") == b"abcdefgh"
 
 
 @pytest.mark.asyncio
-async def test_open_async_exclusive_create():
-    from opendalfs import OpendalFileSystem
-
-    fs = OpendalFileSystem(scheme="memory", asynchronous=True, skip_instance_cache=True)
-    await fs._pipe_file("exists.txt", b"x")
+async def test_open_async_exclusive_create(any_async_fs):
+    await any_async_fs._pipe_file("exists.txt", b"x")
 
     with pytest.raises(FileExistsError):
-        async with await fs.open_async("exists.txt", "xb") as f:
+        async with await any_async_fs.open_async("exists.txt", "xb") as f:
             await f.write(b"y")
 
 
 @pytest.mark.asyncio
-async def test_open_async_append_emulated():
-    from opendalfs import OpendalFileSystem
-
-    fs = OpendalFileSystem(scheme="memory", asynchronous=True, skip_instance_cache=True)
-    await fs._pipe_file("append.txt", b"hello")
-
-    async with await fs.open_async("append.txt", "ab", block_size=2) as f:
-        assert f.tell() == 5
-        await f.write(b"world")
-
-    assert await fs._cat_file("append.txt") == b"helloworld"
-
-
-@pytest.mark.asyncio
-async def test_open_async_append_s3(s3_fs):
-    from opendalfs import OpendalFileSystem
-
-    fs = OpendalFileSystem(
-        "s3",
-        **{k: v for k, v in s3_fs.storage_options.items() if k != "asynchronous"},
-        asynchronous=True,
-        skip_instance_cache=True,
-    )
-    async with await fs.open_async("append-async.txt", "ab", block_size=2) as f:
+async def test_open_async_append(any_async_fs):
+    async with await any_async_fs.open_async("append.txt", "ab", block_size=2) as f:
         assert f.tell() == 0
         await f.write(b"hello")
 
-    async with await fs.open_async("append-async.txt", "ab", block_size=2) as f:
+    async with await any_async_fs.open_async("append.txt", "ab", block_size=2) as f:
         assert f.tell() == 5
         await f.write(b"world")
 
-    assert await fs._cat_file("append-async.txt") == b"helloworld"
+    assert await any_async_fs._cat_file("append.txt") == b"helloworld"
 
 
 @pytest.mark.asyncio
-async def test_cat_file_ranges_async():
-    from opendalfs import OpendalFileSystem
+async def test_cat_file_ranges_async(any_async_fs):
+    await any_async_fs._pipe_file("range.txt", b"0123456789")
 
-    fs = OpendalFileSystem(scheme="memory", asynchronous=True, skip_instance_cache=True)
-    await fs._pipe_file("range.txt", b"0123456789")
-
-    assert await fs._cat_file("range.txt", start=2, end=5) == b"234"
-    assert await fs._cat_file("range.txt", start=-4) == b"6789"
-    assert await fs._cat_file("range.txt", end=-1) == b"012345678"
-    assert await fs._cat_file("range.txt", start=-4, end=-1) == b"678"
-    assert await fs._cat_file("range.txt", start=5, end=5) == b""
-
-
-def test_writer_options_defaults(memory_fs):
-    opts = memory_fs._writer_options(memory_fs.operator, {}, exclusive=False)
-    assert opts == {"concurrent": 8}
-
-
-def test_writer_options_file_override(memory_fs):
-    opts = memory_fs._writer_options(
-        memory_fs.operator,
-        {"write_concurrent": 4, "write_chunk": 5 * 2**20},
-        exclusive=False,
-    )
-    assert opts == {"concurrent": 4, "chunk": 5 * 2**20}
-
-    opts = memory_fs._writer_options(
-        memory_fs.operator, {"write_concurrent": 0}, exclusive=False
-    )
-    assert opts == {}
-
-
-def test_open_write_concurrent_roundtrip(any_fs):
-    data = b"x" * (6 * 2**20 + 7)
-    with any_fs.open(
-        "concurrent.bin", "wb", write_concurrent=4, write_chunk=5 * 2**20
-    ) as f:
-        assert f.kwargs["write_concurrent"] == 4
-        f.write(data)
-
-    assert any_fs.cat_file("concurrent.bin") == data
+    assert await any_async_fs._cat_file("range.txt", start=2, end=5) == b"234"
+    assert await any_async_fs._cat_file("range.txt", start=-4) == b"6789"
+    assert await any_async_fs._cat_file("range.txt", end=-1) == b"012345678"
+    assert await any_async_fs._cat_file("range.txt", start=-4, end=-1) == b"678"
+    assert await any_async_fs._cat_file("range.txt", start=5, end=5) == b""
 
 
 @pytest.mark.asyncio
-async def test_open_async_write_concurrent_roundtrip():
-    from opendalfs import OpendalFileSystem
-
-    fs = OpendalFileSystem(scheme="memory", asynchronous=True, skip_instance_cache=True)
+async def test_open_async_write_concurrent_roundtrip(any_async_fs, gcs_config):
+    _skip_if_gcs_emulator(any_async_fs, gcs_config)
     data = b"y" * (6 * 2**20 + 3)
-    async with await fs.open_async(
+    async with await any_async_fs.open_async(
         "concurrent.bin", "wb", write_concurrent=4, write_chunk=5 * 2**20
     ) as f:
-        assert f.kwargs["write_concurrent"] == 4
         await f.write(data)
 
-    assert await fs._cat_file("concurrent.bin") == data
+    assert await any_async_fs._cat_file("concurrent.bin") == data

@@ -1,16 +1,22 @@
+from __future__ import annotations
+
 import asyncio
 import os
 import urllib.error
+from dataclasses import dataclass, replace
+from typing import Any
+from uuid import uuid4
 
 import pytest
 from botocore.exceptions import EndpointConnectionError
 
-from opendalfs import OpendalFileSystem, get_service
+from opendalfs import OpendalFileSystem, ServiceFileSystem, get_service
 from tests.utils.azblob import (
     AzBlobConfig,
     check_azblob_server,
     cleanup_container,
     create_test_container,
+    delete_test_container,
 )
 from tests.utils.gcs import (
     GCSConfig,
@@ -22,7 +28,24 @@ from tests.utils.gcs import (
 from tests.utils.gcs import (
     create_test_bucket as create_gcs_bucket,
 )
+from tests.utils.gcs import (
+    delete_test_bucket as delete_gcs_bucket,
+)
 from tests.utils.s3 import S3Config, cleanup_bucket, create_test_bucket, get_s3_client
+
+
+@dataclass(frozen=True)
+class CloudService:
+    """Shared context for multi-bucket/container service adapter tests."""
+
+    service: str
+    native_protocol: str
+    opendal_protocol: str
+    authority_option: str
+    primary: str
+    secondary: str
+    pinned_fs: ServiceFileSystem
+    options: dict[str, Any]
 
 
 def _require_service(service: str) -> bool:
@@ -170,14 +193,122 @@ def memory_fs():
     )
 
 
-@pytest.fixture(params=["memory", "s3"])
-def any_fs(request):
-    if request.param == "memory":
+def _build_backend_fs(request, tmp_path, *, asynchronous: bool) -> OpendalFileSystem:
+    backend = request.param
+    if backend == "memory":
         return OpendalFileSystem(
-            scheme="memory", asynchronous=False, skip_instance_cache=True
+            scheme="memory", asynchronous=asynchronous, skip_instance_cache=True
         )
-    s3_fs = request.getfixturevalue("s3_fs")
-    return OpendalFileSystem("s3", **s3_fs.storage_options, skip_instance_cache=True)
+    if backend == "fs":
+        storage_root = tmp_path / ("opendal-fs-async" if asynchronous else "opendal-fs")
+        storage_root.mkdir()
+        return OpendalFileSystem(
+            scheme="fs",
+            root=str(storage_root),
+            asynchronous=asynchronous,
+            skip_instance_cache=True,
+        )
+    svc_fs = request.getfixturevalue(f"{backend}_fs")
+    options = {
+        key: value
+        for key, value in svc_fs.storage_options.items()
+        if key != "asynchronous"
+    }
+    return OpendalFileSystem(
+        backend, **options, asynchronous=asynchronous, skip_instance_cache=True
+    )
+
+
+@pytest.fixture(params=["memory", "fs", "s3", "gcs", "azblob"])
+def any_fs(request, tmp_path):
+    """Parametrized bare-path sync filesystem across all local and emulated backends."""
+    return _build_backend_fs(request, tmp_path, asynchronous=False)
+
+
+@pytest.fixture(params=["memory", "fs", "s3", "gcs", "azblob"])
+def any_async_fs(request, tmp_path):
+    """Parametrized bare-path async filesystem across all local and emulated backends."""
+    return _build_backend_fs(request, tmp_path, asynchronous=True)
+
+
+@pytest.fixture(params=["s3", "gcs", "azblob"])
+def cloud_service(request, s3_config, gcs_config, azblob_config):
+    """Parametrized two-scope cloud service fixture for adapter behavior tests."""
+    service = request.param
+    if service == "s3":
+        pinned_fs = request.getfixturevalue("s3_fs")
+        secondary = replace(s3_config, bucket=f"opendalfs-{uuid4().hex}")
+        create_test_bucket(secondary)
+        try:
+            yield CloudService(
+                service="s3",
+                native_protocol="s3",
+                opendal_protocol="opendal+s3",
+                authority_option="bucket",
+                primary=s3_config.bucket,
+                secondary=secondary.bucket,
+                pinned_fs=pinned_fs,
+                options={
+                    "key": s3_config.access_key_id,
+                    "secret": s3_config.secret_access_key,
+                    "client_kwargs": {
+                        "endpoint_url": s3_config.endpoint,
+                        "region_name": s3_config.region,
+                    },
+                    "default_block_size": 4096,
+                },
+            )
+        finally:
+            cleanup_bucket(secondary)
+            get_s3_client(secondary).delete_bucket(Bucket=secondary.bucket)
+        return
+
+    if service == "gcs":
+        pinned_fs = request.getfixturevalue("gcs_fs")
+        secondary = replace(gcs_config, bucket=f"opendalfs-{uuid4().hex}")
+        create_gcs_bucket(secondary)
+        try:
+            yield CloudService(
+                service="gcs",
+                native_protocol="gs",
+                opendal_protocol="opendal+gcs",
+                authority_option="bucket",
+                primary=gcs_config.bucket,
+                secondary=secondary.bucket,
+                pinned_fs=pinned_fs,
+                options={
+                    "endpoint_url": gcs_config.endpoint,
+                    "token": "anon",
+                    "block_size": 4096,
+                },
+            )
+        finally:
+            cleanup_gcs_bucket(secondary)
+            delete_gcs_bucket(secondary)
+        return
+
+    pinned_fs = request.getfixturevalue("azblob_fs")
+    secondary = replace(azblob_config, container=f"opendalfs-{uuid4().hex}")
+    create_test_container(secondary)
+    try:
+        yield CloudService(
+            service="azblob",
+            native_protocol="az",
+            opendal_protocol="opendal+azblob",
+            authority_option="container",
+            primary=azblob_config.container,
+            secondary=secondary.container,
+            pinned_fs=pinned_fs,
+            options={
+                "endpoint": azblob_config.endpoint,
+                "account_name": azblob_config.account_name,
+                "account_key": azblob_config.account_key,
+                "block_size": 4096,
+            },
+        )
+    finally:
+        cleanup_container(secondary)
+        delete_test_container(secondary)
 
 
 @pytest.fixture(scope="function")
@@ -186,13 +317,3 @@ async def event_loop():
     loop = asyncio.new_event_loop()
     yield loop
     loop.close()
-
-
-@pytest.mark.asyncio
-async def test_write_read(s3_fs):
-    """Test basic write and read operations."""
-    for fs in [s3_fs]:
-        content = b"test content"
-        await fs._pipe_file("test.txt", content)
-        result = await fs._cat_file("test.txt")
-        assert result == content

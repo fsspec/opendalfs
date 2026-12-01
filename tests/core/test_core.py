@@ -1,0 +1,147 @@
+"""Core filesystem behavior and regression tests across all OpenDAL backends."""
+
+import errno
+from pathlib import PurePosixPath
+
+import pytest
+
+from opendalfs import OpendalFileSystem
+
+
+def test_fsspec_configuration_is_accepted():
+    fs = OpendalFileSystem(
+        scheme="memory",
+        batch_size=2,
+        use_listings_cache=False,
+        listings_expiry_time=10,
+        max_paths=2,
+        skip_instance_cache=True,
+    )
+
+    fs.pipe_file("configured.txt", b"works")
+
+    assert fs.cat_file("configured.txt") == b"works"
+
+
+def test_pathlike_inputs_follow_fsspec_path_conventions(any_fs):
+    path = PurePosixPath("pathlike/file.txt")
+
+    any_fs.pipe_file(path, b"works")
+
+    assert any_fs.cat_file(path) == b"works"
+
+
+def test_file_transfer_accepts_block_size(any_fs, tmp_path):
+    source = tmp_path / "source.bin"
+    downloaded = tmp_path / "downloaded.bin"
+    content = b"transfer buffer boundary"
+    source.write_bytes(content)
+
+    any_fs.put_file(source, "target.bin", block_size=3)
+    any_fs.get_file("target.bin", downloaded, block_size=5)
+
+    assert downloaded.read_bytes() == content
+
+
+def test_cat_file_ranges(any_fs):
+    any_fs.pipe_file("range.txt", b"0123456789")
+
+    assert any_fs.cat_file("range.txt", start=2, end=5) == b"234"
+    assert any_fs.cat_file("range.txt", start=-4) == b"6789"
+    assert any_fs.cat_file("range.txt", end=-1) == b"012345678"
+    assert any_fs.cat_file("range.txt", start=-4, end=-1) == b"678"
+    assert any_fs.cat_file("range.txt", start=5, end=5) == b""
+
+
+def test_ls_and_info_fsspec_shape(any_fs):
+    any_fs.pipe_file("a/b.txt", b"hello")
+    any_fs.pipe_file("a/c/d.txt", b"x")
+
+    file_info = any_fs.info("a/b.txt")
+    assert file_info["name"] == "a/b.txt"
+    assert file_info["size"] == 5
+    assert file_info["type"] == "file"
+
+    dir_info = any_fs.info("a/")
+    assert dir_info["name"] == "a"
+    assert dir_info["size"] >= 0
+    assert dir_info["type"] == "directory"
+
+    paths = any_fs.ls("a", detail=False)
+    assert set(paths) == {"a/b.txt", "a/c"}
+
+    detailed = any_fs.ls("a", detail=True)
+    by_name = {item["name"]: item for item in detailed}
+    assert by_name["a/b.txt"]["size"] == 5
+    assert by_name["a/b.txt"]["type"] == "file"
+    assert by_name["a/c"]["size"] >= 0
+    assert by_name["a/c"]["type"] == "directory"
+
+
+def test_mv_semantics(any_fs):
+    content = b"hello"
+    any_fs.pipe_file("src/file.txt", content)
+
+    any_fs.mv("src/file.txt", "src/file.txt")
+    assert any_fs.cat_file("src/file.txt") == content
+
+    any_fs.mv("src/file.txt", "src/moved.txt")
+    assert not any_fs.exists("src/file.txt")
+    assert any_fs.cat_file("src/moved.txt") == content
+
+    any_fs.pipe_file("dest/existing.txt", b"keep")
+    any_fs.mv("src/moved.txt", "dest/")
+    assert not any_fs.exists("src/moved.txt")
+    assert any_fs.cat_file("dest/moved.txt") == content
+
+
+def test_directory_listing_reflects_mutations(any_fs):
+    any_fs.pipe_file("a/one.txt", b"1")
+    first = any_fs.ls("a", detail=True)
+    assert {item["name"] for item in first} == {"a/one.txt"}
+
+    any_fs.pipe_file("a/two.txt", b"2")
+    second = any_fs.ls("a", detail=True)
+    assert {item["name"] for item in second} == {"a/one.txt", "a/two.txt"}
+
+    any_fs.rm_file("a/one.txt")
+    third = any_fs.ls("a", detail=True)
+    assert {item["name"] for item in third} == {"a/two.txt"}
+
+
+def test_recursive_listing_descends_into_cached_directories(any_fs):
+    any_fs.pipe_file("seed/ds/part=p0/data.parquet", b"p0")
+    any_fs.pipe_file("seed/ds/part=p1/data.parquet", b"p1")
+
+    any_fs.ls("seed/ds", detail=True)
+    assert any_fs.ls("seed/ds/part=p0", detail=False) == [
+        "seed/ds/part=p0/data.parquet"
+    ]
+    assert set(any_fs.find("seed/ds", withdirs=True)) == {
+        "seed/ds",
+        "seed/ds/part=p0",
+        "seed/ds/part=p0/data.parquet",
+        "seed/ds/part=p1",
+        "seed/ds/part=p1/data.parquet",
+    }
+
+
+def test_cat_file_reports_directory_error(any_fs):
+    any_fs.pipe_file("directory/child.txt", b"x")
+
+    with pytest.raises(IsADirectoryError) as caught:
+        any_fs.cat_file("directory/")
+
+    assert caught.value.errno == errno.EISDIR
+    assert caught.value.filename == "directory/"
+
+
+def test_exclusive_writes_preserve_existing_content(any_fs):
+    any_fs.pipe_file("exclusive.txt", b"original")
+
+    with pytest.raises(FileExistsError):
+        any_fs.pipe_file("exclusive.txt", b"replacement", mode="create")
+    with pytest.raises(FileExistsError), any_fs.open("exclusive.txt", "xb") as file:
+        file.write(b"replacement")
+
+    assert any_fs.cat_file("exclusive.txt") == b"original"
