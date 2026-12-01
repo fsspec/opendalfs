@@ -30,12 +30,36 @@ docs-serve:
 test *args:
     uv run pytest -v "$@"
 
-# Run tests that do not require S3.
+# Run tests that do not require external storage emulators.
 unit *args:
-    uv run pytest -v -k "not s3" "$@"
+    uv run pytest -v -k "not s3 and not gcs and not azblob" "$@"
 
-# Run the complete test suite with a managed Silo S3 service.
+# Run the test suite with a managed Silo S3 service.
 integration *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    trap 'docker compose down --volumes' EXIT
+    docker compose up -d --wait silo
+    OPENDALFS_REQUIRE_SERVICES=s3 uv run pytest -v "$@"
+
+# Run GCS tests with a managed fake-gcs-server emulator.
+integration-gcs *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    trap 'docker compose down --volumes' EXIT
+    docker compose up -d --wait fake-gcs
+    OPENDALFS_REQUIRE_SERVICES=gcs uv run pytest -v -k "gcs" "$@"
+
+# Run Azure Blob tests with a managed Azurite emulator.
+integration-azblob *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    trap 'docker compose down --volumes' EXIT
+    docker compose up -d --wait azurite
+    OPENDALFS_REQUIRE_SERVICES=azblob uv run pytest -v -k "azblob" "$@"
+
+# Run tests with all managed storage emulators (Silo, fake-gcs-server, Azurite).
+integration-all *args:
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'docker compose down --volumes' EXIT
@@ -44,7 +68,7 @@ integration *args:
 
 # Start the Silo S3 service used by benchmarks.
 bench-up:
-    docker compose up -d --wait
+    docker compose up -d --wait silo
 
 # Run the storage benchmark against Silo.
 bench *args: bench-up

@@ -38,7 +38,7 @@ class _MemoryFixtures(_OpendalFixtures):
 
 
 class _S3Fixtures(_OpendalFixtures):
-    """Configure the OpenDAL S3 backend against MinIO for acceptance tests."""
+    """Configure the OpenDAL S3 backend against Silo for acceptance tests."""
 
     @pytest.fixture
     def fs_path(self, s3_config):
@@ -47,6 +47,30 @@ class _S3Fixtures(_OpendalFixtures):
     @pytest.fixture
     def fs(self, s3_fs):
         return s3_fs
+
+
+class _GCSFixtures(_OpendalFixtures):
+    """Configure the OpenDAL GCS backend against fake-gcs-server for acceptance tests."""
+
+    @pytest.fixture
+    def fs_path(self, gcs_config):
+        return f"{gcs_config.bucket}/contract"
+
+    @pytest.fixture
+    def fs(self, gcs_fs):
+        return gcs_fs
+
+
+class _AzBlobFixtures(_OpendalFixtures):
+    """Configure the OpenDAL Azure Blob backend against Azurite for acceptance tests."""
+
+    @pytest.fixture
+    def fs_path(self, azblob_config):
+        return f"{azblob_config.container}/contract"
+
+    @pytest.fixture
+    def fs(self, azblob_fs):
+        return azblob_fs
 
 
 class TestMemoryCopy(AbstractCopyTests, _MemoryFixtures):
@@ -86,6 +110,46 @@ class TestS3Pipe(AbstractPipeTests, _S3Fixtures):
 
 
 class TestS3Open(AbstractOpenTests, _S3Fixtures):
+    pass
+
+
+class TestGCSCopy(AbstractCopyTests, _GCSFixtures):
+    pass
+
+
+class TestGCSGet(AbstractGetTests, _GCSFixtures):
+    pass
+
+
+class TestGCSPut(AbstractPutTests, _GCSFixtures):
+    pass
+
+
+class TestGCSPipe(AbstractPipeTests, _GCSFixtures):
+    pass
+
+
+class TestGCSOpen(AbstractOpenTests, _GCSFixtures):
+    pass
+
+
+class TestAzBlobCopy(AbstractCopyTests, _AzBlobFixtures):
+    pass
+
+
+class TestAzBlobGet(AbstractGetTests, _AzBlobFixtures):
+    pass
+
+
+class TestAzBlobPut(AbstractPutTests, _AzBlobFixtures):
+    pass
+
+
+class TestAzBlobPipe(AbstractPipeTests, _AzBlobFixtures):
+    pass
+
+
+class TestAzBlobOpen(AbstractOpenTests, _AzBlobFixtures):
     pass
 
 
