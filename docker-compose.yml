@@ -12,3 +12,38 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+
+  fake-gcs:
+    image: docker.io/fsouza/fake-gcs-server:1.56.1
+    ports:
+      - "4443:4443"
+    command:
+      - -scheme
+      - http
+      - -public-host
+      - 0.0.0.0:4443
+      - -external-url
+      - http://127.0.0.1:4443
+      - -backend
+      - memory
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4443/storage/v1/b"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.37.0
+    ports:
+      - "10000:10000"
+    command:
+      - azurite-blob
+      - --loose
+      - --blobHost
+      - 0.0.0.0
+      - --skipApiVersionCheck
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "10000"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
