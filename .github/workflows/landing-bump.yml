@@ -1,0 +1,187 @@
+name: Landing security bump
+
+on:
+  schedule:
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Run Landing even when no open security advisories are detected'
+        type: boolean
+        default: false
+  # External signature-verifying relay required; no receiver is installed here.
+  repository_dispatch:
+    types: [dependabot_alert]
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  actions: write
+  vulnerability-alerts: read
+
+jobs:
+  check-alerts:
+    if: >-
+      vars.LANDING_MODEL != '' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      vulnerability-alerts: read
+    outputs:
+      dependabot_count: ${{ steps.alerts.outputs.dependabot_count }}
+      uv_audit_found: ${{ steps.alerts.outputs.uv_audit_found }}
+      has_alerts: ${{ steps.alerts.outputs.has_alerts }}
+    env:
+      GH_TOKEN: ${{ secrets.LANDING_GITHUB_TOKEN || github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check out trusted default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check open security advisories
+        id: alerts
+        run: |
+          set -euo pipefail
+
+          dependabot_count=0
+          if out=$(gh api --method GET "repos/$GH_REPO/dependabot/alerts" -f state=open -f per_page=1 --jq 'length' 2>/tmp/dependabot.err); then
+            dependabot_count="$out"
+          else
+            echo "Dependabot alerts API unavailable ($(tr '\n' ' ' < /tmp/dependabot.err)); checking uv.lock advisories."
+          fi
+
+          uv_audit_found=false
+          set +e
+          uv audit --locked --preview-features audit >/tmp/uv-audit.out 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" -eq 1 ]; then
+            uv_audit_found=true
+            head -n 80 /tmp/uv-audit.out
+          elif [ "$rc" -ne 0 ]; then
+            cat /tmp/uv-audit.out
+            exit "$rc"
+          fi
+
+          has_alerts=false
+          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.force }}" = "true" ] || \
+             [ "$dependabot_count" -gt 0 ] || \
+             [ "$uv_audit_found" = "true" ]; then
+            has_alerts=true
+          fi
+
+          echo "dependabot_count=$dependabot_count" >> "$GITHUB_OUTPUT"
+          echo "uv_audit_found=$uv_audit_found" >> "$GITHUB_OUTPUT"
+          echo "has_alerts=$has_alerts" >> "$GITHUB_OUTPUT"
+
+          if [ "$has_alerts" != "true" ]; then
+            echo "No open Dependabot or uv audit security advisories."
+          fi
+
+  bump:
+    needs: [check-alerts]
+    if: >-
+      always() && !cancelled() && vars.LANDING_MODEL != '' &&
+      (((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+        needs.check-alerts.result == 'success' && needs.check-alerts.outputs.has_alerts == 'true') ||
+       github.event_name == 'repository_dispatch' ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'failure' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        (github.event.workflow_run.event == 'pull_request' ||
+         (github.event.workflow_run.event == 'workflow_dispatch' &&
+          github.event.workflow_run.head_branch != github.event.repository.default_branch)) &&
+        vars.LANDING_BUMP_ON_FAILURE != 'false'))
+    concurrency:
+      group: landing-security-bump-${{ github.repository_id }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_ADMISSION_TOKEN: ${{ secrets.LANDING_ADMISSION_TOKEN || github.token }}
+      GH_TOKEN: ${{ secrets.LANDING_GITHUB_TOKEN || github.token }}
+      GIT_AUTHOR_NAME: ${{ vars.LANDING_GIT_NAME || 'github-actions[bot]' }}
+      GIT_AUTHOR_EMAIL: ${{ vars.LANDING_GIT_EMAIL || '41898282+github-actions[bot]@users.noreply.github.com' }}
+      GIT_COMMITTER_NAME: ${{ vars.LANDING_GIT_NAME || 'github-actions[bot]' }}
+      GIT_COMMITTER_EMAIL: ${{ vars.LANDING_GIT_EMAIL || '41898282+github-actions[bot]@users.noreply.github.com' }}
+    steps:
+      - name: Check out trusted default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install just
+        uses: extractions/setup-just@v4
+        with:
+          just-version: '1.58.0'
+
+      - name: Install dependencies and configure Git authentication
+        run: |
+          just install
+          gh auth setup-git
+
+      - name: Identify Landing dependency PR publisher
+        if: github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'deps/landing-')
+        run: echo "LANDING_PUBLISHING_ACTOR=$(gh api graphql -f query='{viewer{login}}' --jq .data.viewer.login)" >> "$GITHUB_ENV"
+
+      - name: Remediate vulnerable dependencies
+        uses: bubbuild/landing@dfc3bdbf567de88fa50502bb6523ba383b9fd7f6 # 0.4.0
+        env:
+          LANDING_MODEL: ${{ vars.LANDING_MODEL }}
+          LANDING_API_KEY: ${{ secrets.LANDING_API_KEY }}
+          LANDING_API_BASE: ${{ vars.LANDING_API_BASE || 'https://api.deepseek.com' }}
+          LANDING_CLIENT_ARGS: ${{ vars.LANDING_CLIENT_ARGS || '{"api_format":"responses"}' }}
+          LANDING_COMPLETION_ARGS: ${{ vars.LANDING_COMPLETION_ARGS || '{}' }}
+          LANDING_FALLBACK_MODELS: '[]'
+        with:
+          command: bump
+          upstream-workflow: Tests
+          bump-on-failure: ${{ vars.LANDING_BUMP_ON_FAILURE || 'true' }}
+          dependency-update-actors: |
+            dependabot[bot]
+            renovate[bot]
+            ${{ env.LANDING_PUBLISHING_ACTOR }}
+            ${{ vars.LANDING_DEPENDENCY_UPDATE_ACTORS }}
+          checked-revision: ''
+          delivery-key: ${{ github.event_name != 'workflow_run' && format('security-bump:{0}', github.run_id) || '' }}
+          checks: |
+            just check
+            just unit --ignore=tests/integration/airflow --ignore=tests/integration/kerchunk --ignore=tests/integration/prefect --ignore=tests/integration/rechunker --ignore=tests/integration/torchdata --ignore=tests/integration/xarray --ignore=tests/integration/zarr
+          instruction: >-
+            Security remediation only: inspect open Dependabot alerts (when available) and `uv audit --locked --preview-features audit`;
+            skip routine upgrades and stop if no confirmed security advisory applies. Closed alerts only reconcile tracked remediation.
+            For failed CI, verify the supplied security dependency PR's current head and failed checks; make only necessary repairs on its existing branch without force-push.
+            Use uv, preserve pyproject.toml constraints, `[tool.uv] conflicts`, and pinning style, and keep manifest/lock changes strictly scoped to the security fix.
+            Reuse matching PRs; publish new candidates as concise English drafts on `deps/landing-*` branches with Conventional Commit titles and advisory/version/check evidence.
+            After each candidate push, run `gh workflow run tests.yml --ref <candidate-branch>` and verify the run's `head_sha` matches; report dispatch failures without weakening checks.
+            Maintainers decide merges, releases, and alert dismissal; no general review or triage is authorized.
+
+      - name: Upload Landing run artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: landing-security-bump-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/landing/
+          retention-days: 14
+          if-no-files-found: ignore
