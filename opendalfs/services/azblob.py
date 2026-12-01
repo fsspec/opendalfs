@@ -15,7 +15,7 @@ class AzBlobFileSystem(ServiceFileSystem):
         prepared = super().prepare_options(options)
         _rename_option(prepared, "endpoint_url", "endpoint")
         if prepared.pop("anon", False):
-            prepared.setdefault("allow_anonymous", "true")
+            prepared.setdefault("skip_signature", "true")
         return prepared
 
 

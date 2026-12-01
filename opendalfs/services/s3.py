@@ -38,12 +38,7 @@ class S3FileSystem(ServiceFileSystem):
             )
 
         if prepared.pop("anon", False):
-            for name in (
-                "allow_anonymous",
-                "disable_config_load",
-                "disable_ec2_metadata",
-            ):
-                prepared.setdefault(name, "true")
+            prepared.setdefault("skip_signature", "true")
         if prepared.pop("requester_pays", False):
             prepared.setdefault("enable_request_payer", "true")
         return prepared

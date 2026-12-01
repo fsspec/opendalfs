@@ -16,8 +16,7 @@ class GCSFileSystem(ServiceFileSystem):
         _rename_option(prepared, "endpoint_url", "endpoint")
         if prepared.get("token") == "anon":
             prepared.pop("token")
-            prepared.setdefault("allow_anonymous", "true")
-            prepared.setdefault("disable_vm_metadata", "true")
+            prepared.setdefault("skip_signature", "true")
         return prepared
 
 
