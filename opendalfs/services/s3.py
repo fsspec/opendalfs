@@ -44,5 +44,5 @@ class S3FileSystem(ServiceFileSystem):
         return prepared
 
 
-class _OpendalS3FileSystem(S3FileSystem):
+class OpendalS3FileSystem(S3FileSystem):
     protocol = "opendal+s3"

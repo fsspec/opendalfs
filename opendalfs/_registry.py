@@ -15,9 +15,9 @@ from fsspec.registry import (
 
 from .errors import ServiceNotFoundError
 from .services import AzBlobFileSystem, GCSFileSystem, S3FileSystem, ServiceFileSystem
-from .services.azblob import _OpendalAzBlobFileSystem
-from .services.gcs import _OpendalGCSFileSystem
-from .services.s3 import _OpendalS3FileSystem
+from .services.azblob import OpendalAzBlobFileSystem
+from .services.gcs import OpendalGCSFileSystem
+from .services.s3 import OpendalS3FileSystem
 
 
 @dataclass(frozen=True)
@@ -32,23 +32,23 @@ class _ServiceEntry:
 _BUILTIN_SERVICES = (
     _ServiceEntry(
         S3FileSystem.service,
-        _OpendalS3FileSystem.protocol,
+        OpendalS3FileSystem.protocol,
         S3FileSystem.protocol,
-        _OpendalS3FileSystem,
+        OpendalS3FileSystem,
         S3FileSystem,
     ),
     _ServiceEntry(
         GCSFileSystem.service,
-        _OpendalGCSFileSystem.protocol,
+        OpendalGCSFileSystem.protocol,
         GCSFileSystem.protocol,
-        _OpendalGCSFileSystem,
+        OpendalGCSFileSystem,
         GCSFileSystem,
     ),
     _ServiceEntry(
         AzBlobFileSystem.service,
-        _OpendalAzBlobFileSystem.protocol,
+        OpendalAzBlobFileSystem.protocol,
         AzBlobFileSystem.protocol,
-        _OpendalAzBlobFileSystem,
+        OpendalAzBlobFileSystem,
         AzBlobFileSystem,
     ),
 )
