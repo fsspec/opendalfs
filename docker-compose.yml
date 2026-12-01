@@ -47,3 +47,13 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+
+  webdav:
+    image: docker.io/dgraziotin/nginx-webdav-nononsense@sha256:b7f33602206bde18da6c008591d055afd27972d11bd8cfc4ebd3aa96ecae0e4f
+    ports:
+      - "8088:80"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-X", "PROPFIND", "-H", "Depth: 0", "http://127.0.0.1/"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

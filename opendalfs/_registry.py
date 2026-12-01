@@ -20,11 +20,13 @@ from .services import (
     OSSFileSystem,
     S3FileSystem,
     ServiceFileSystem,
+    WebDAVFileSystem,
 )
 from .services.azblob import OpendalAzBlobFileSystem
 from .services.gcs import OpendalGCSFileSystem
 from .services.oss import OpendalOSSFileSystem
 from .services.s3 import OpendalS3FileSystem
+from .services.webdav import OpendalWebDAVFileSystem
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,13 @@ _BUILTIN_SERVICES = (
         (OSSFileSystem.protocol,),
         OpendalOSSFileSystem,
         OSSFileSystem,
+    ),
+    _ServiceEntry(
+        WebDAVFileSystem.service,
+        OpendalWebDAVFileSystem.protocol,
+        (WebDAVFileSystem.protocol,),
+        OpendalWebDAVFileSystem,
+        WebDAVFileSystem,
     ),
 )
 _BUILTIN_BY_NAME = {
