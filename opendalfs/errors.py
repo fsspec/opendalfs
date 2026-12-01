@@ -11,6 +11,7 @@ from opendal import exceptions
 __all__ = [
     "BucketScopeError",
     "OpendalFSError",
+    "ServiceNotFoundError",
     "UnsupportedOperationError",
     "translate_error",
 ]
@@ -18,6 +19,10 @@ __all__ = [
 
 class OpendalFSError(OSError):
     """Base class for adapter-specific filesystem errors."""
+
+
+class ServiceNotFoundError(OpendalFSError, LookupError):
+    """No OpenDAL service or protocol matches the requested name."""
 
 
 class UnsupportedOperationError(OpendalFSError, NotImplementedError):
