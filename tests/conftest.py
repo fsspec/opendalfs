@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 import pytest
 from botocore.exceptions import EndpointConnectionError
@@ -8,24 +9,36 @@ from opendalfs.registry import OpendalS3FileSystem
 from tests.utils.s3 import S3Config, cleanup_bucket, create_test_bucket, get_s3_client
 
 
+def _require_services() -> bool:
+    return os.getenv("OPENDALFS_REQUIRE_SERVICES", "").lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+
 @pytest.fixture(scope="session")
 def s3_config():
     return S3Config.from_env()
 
 
 @pytest.fixture(scope="session")
-def minio_server(s3_config):
-    """Skip S3 tests when their externally managed service is unavailable."""
+def s3_server(s3_config):
+    """Ensure the S3 test service is reachable, or skip locally when optional."""
     try:
         get_s3_client(s3_config).list_buckets()
-    except EndpointConnectionError:
+    except EndpointConnectionError as err:
+        if _require_services():
+            pytest.fail(
+                f"Required S3 service is unavailable at {s3_config.endpoint}: {err}"
+            )
         raise pytest.skip.Exception(
             "S3 is unavailable; run the integration suite with just integration"
         ) from None
 
 
 @pytest.fixture
-def s3_fs(minio_server, s3_config):
+def s3_fs(s3_server, s3_config):
     """Create the canonical-path S3 service adapter."""
     fs = OpendalS3FileSystem(
         bucket=s3_config.bucket,

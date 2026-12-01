@@ -34,22 +34,22 @@ test *args:
 unit *args:
     uv run pytest -v -k "not s3" "$@"
 
-# Run the complete test suite with a managed MinIO service.
+# Run the complete test suite with a managed Silo S3 service.
 integration *args:
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'docker compose down --volumes' EXIT
     docker compose up -d --wait
-    uv run pytest -v "$@"
+    OPENDALFS_REQUIRE_SERVICES=1 uv run pytest -v "$@"
 
-# Start the MinIO service used by benchmarks.
+# Start the Silo S3 service used by benchmarks.
 bench-up:
     docker compose up -d --wait
 
-# Run the storage benchmark against MinIO.
+# Run the storage benchmark against Silo.
 bench *args: bench-up
     uv run python bench/bench_read_write.py "$@"
 
-# Stop the MinIO service used by benchmarks.
+# Stop the Silo S3 service used by benchmarks.
 bench-down:
     docker compose down --volumes
