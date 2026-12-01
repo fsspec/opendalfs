@@ -1,3 +1,4 @@
+import errno
 import gc
 
 import pytest
@@ -44,6 +45,16 @@ def test_failed_open_does_not_emit_an_unraisable_error(memory_fs, recwarn):
         issubclass(warning.category, pytest.PytestUnraisableExceptionWarning)
         for warning in recwarn
     )
+
+
+def test_cat_file_reports_directory_error(memory_fs):
+    memory_fs.mkdir("directory")
+
+    with pytest.raises(IsADirectoryError) as caught:
+        memory_fs.cat_file("directory/")
+
+    assert caught.value.errno == errno.EISDIR
+    assert caught.value.filename == "directory/"
 
 
 @pytest.mark.asyncio
