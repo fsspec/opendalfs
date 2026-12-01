@@ -11,24 +11,22 @@ reads, and path-like inputs.
 
 ## s3fs parity
 
-Selected tests run `opendalfs` and `s3fs` against the same MinIO bucket. They
+Selected tests run `opendalfs` and `s3fs` against the same Silo bucket. They
 compare URL behavior, local transfers, and modified timestamps where the two
 implementations should expose the same fsspec semantics.
 
-This is targeted parity, not an assertion that every `s3fs` extension exists in
-`opendalfs`.
+See {doc}`configuration` for the supported `s3fs` options.
 
 ## Downstream integrations
 
-The integration suite exercises public entry points from data libraries rather
-than calling adapter internals. See {doc}`../integrations/index` for the current
-matrix.
+The integration suite exercises public entry points from data libraries. See
+{doc}`../integrations/index` for the current matrix.
 
 Each result is scoped to:
 
 - the dependency version resolved by `uv.lock`
 - the entry form used by the test
-- the memory, local filesystem, or MinIO-backed S3 fixture selected by CI
+- the memory, local filesystem, or Silo-backed S3 fixture selected by CI
 
 Other service and provider combinations may behave differently, particularly
 for optional operations such as copy, rename, and multipart upload.

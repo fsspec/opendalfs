@@ -47,8 +47,8 @@ Run the complete test suite with the repository's root `docker-compose.yml`:
 just integration
 ```
 
-This command starts MinIO, waits for it to become healthy, runs the tests, and
-stops MinIO afterward. The S3 tests use these default settings:
+This command starts Silo, waits for it to become healthy, runs the tests, and
+stops Silo afterward. The S3 tests use these default settings:
 
 - Endpoint: `http://localhost:9000`
 - Region: `us-east-1`

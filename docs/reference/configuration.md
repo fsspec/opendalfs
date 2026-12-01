@@ -1,13 +1,13 @@
 # Configuration reference
 
-`OpendalFileSystem` accepts adapter settings, fsspec settings, and OpenDAL
-service settings in one constructor.
+`OpendalFileSystem` and the service adapters accept adapter settings, fsspec
+settings, and OpenDAL service settings.
 
 ## Adapter settings
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `scheme` | required | OpenDAL service name, such as `s3` or `memory` |
+| `scheme` | required by `OpendalFileSystem` | OpenDAL service name, such as `s3` or `memory`. A service adapter supplies this internally. |
 | `retries` | `5` | Maximum attempts configured on the OpenDAL retry layer |
 | `write_concurrent` | `8` | Concurrent part uploads for opened writers |
 | `write_chunk` | backend default | Part size in bytes for opened writers |
@@ -26,13 +26,17 @@ writer.
 | `listings_expiry_time` | no expiry | Expire cached listings after this many seconds |
 | `max_paths` | unlimited | Maximum cached directory listings |
 | `skip_instance_cache` | `False` | Bypass fsspec filesystem instance reuse |
+| `block_size` | fsspec default | Default buffer block size in bytes for files opened with a service adapter's `fs.open` |
 
-Additional arguments accepted by {class}`fsspec.asyn.AsyncFileSystem` pass to
-its constructor.
+## OpenDAL service settings
 
-## Service settings
+Pass native OpenDAL options such as `region`, `endpoint`, and `root` to
+the filesystem constructor or through a library's `storage_options`. The
+[OpenDAL service directory](https://opendal.apache.org/services/) lists the
+options and credential behavior for each backend.
 
-All remaining keyword arguments configure the OpenDAL service:
+When using `OpendalFileSystem` directly, set the required scope in the
+OpenDAL options. For S3, set `bucket`.
 
 ```python
 from opendalfs import OpendalFileSystem
@@ -45,13 +49,27 @@ fs = OpendalFileSystem(
 )
 ```
 
-Use the [OpenDAL service directory](https://opendal.apache.org/services/) as the
-configuration reference. Option names pass through unchanged.
+For an adapter with bucket or container routing, pass `bucket=` or
+`container=` to pin the scope. Omit it to select the scope from each path.
+See {doc}`protocols` for both path forms.
 
-## URL-derived settings
+## Translated service options
 
-Registered service adapters can derive one setting from the URL authority. For
-example, `opendal+s3://my-bucket/path` supplies `bucket="my-bucket"`.
-Explicit filesystem construction requires the bucket keyword instead.
+The S3, GCS, and Azure Blob adapters accept these selected options from
+`s3fs`, `gcsfs`, and `adlfs`. The same translations apply to the installed
+`opendal+` protocols and native overrides.
 
-Do not provide conflicting values through the URL and keyword arguments.
+| Adapter | Input | Meaning or OpenDAL equivalent |
+| --- | --- | --- |
+| S3 | `key`, `secret`, `token` | `access_key_id`, `secret_access_key`, `session_token`, respectively |
+| S3, GCS, Azure Blob | `endpoint_url` | `endpoint` |
+| S3 | `client_kwargs` | Accepts `endpoint_url` and `region_name`, mapped to `endpoint` and `region`. Other keys raise `ValueError`. |
+| S3 | `anon=True` | Defaults `allow_anonymous`, `disable_config_load`, and `disable_ec2_metadata` to `"true"` |
+| S3 | `requester_pays=True` | Defaults `enable_request_payer` to `"true"` |
+| S3 | `default_block_size` | `block_size` |
+| GCS | `token="anon"` | Defaults `allow_anonymous` and `disable_vm_metadata` to `"true"` |
+| Azure Blob | `anon=True` | Defaults `allow_anonymous` to `"true"` |
+
+Conflicting values for a renamed option and its equivalent raise
+`ValueError`. Use native OpenDAL credential options for service-specific
+credential forms outside this table.

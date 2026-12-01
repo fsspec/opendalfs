@@ -33,24 +33,14 @@ assert fs.cat_file("hello.txt") == b"hello from opendalfs\n"
 ```
 
 `OpendalFileSystem` implements the fsspec filesystem interface, including
-methods such as `open`, `ls`, `glob`, `info`, and `rm`.
+methods such as `open`, `ls`, `glob`, `info`, and `rm`. Use
+`OpendalFileSystem(service, **options)` to connect directly to any OpenDAL
+backend.
 
 ## Connect to storage
 
-The package registers fsspec protocols for S3, Google Cloud Storage, and Azure
-Blob Storage:
-
-```python
-import fsspec
-
-fs = fsspec.filesystem(
-    "opendal+s3",
-    bucket="my-bucket",
-    region="us-east-1",
-)
-```
-
-These protocols also work in URLs accepted by fsspec-compatible libraries:
+Installing `opendalfs` makes these URLs available to fsspec and libraries
+that use it.
 
 ```text
 opendal+s3://my-bucket/path/to/file
@@ -58,20 +48,65 @@ opendal+gcs://my-bucket/path/to/file
 opendal+azblob://my-container/path/to/file
 ```
 
-Register other OpenDAL services at runtime:
+The prefixed protocols coexist with `s3fs`, `gcsfs`, and `adlfs`.
+The bucket or container in each URL selects where the operation runs.
 
 ```python
 import fsspec
 
-from opendalfs import register_opendal_service
-
-protocol = register_opendal_service("memory")
-fs = fsspec.filesystem(protocol)
+fs, path = fsspec.core.url_to_fs(
+    "opendal+s3://my-bucket/reports/summary.csv",
+    region="us-east-1",
+)
 ```
 
-Service options are passed to OpenDAL without being renamed. See the
-[documentation](https://opendalfs.readthedocs.io/) for storage configuration,
-URL rules, supported operations, tested integrations, and the API reference.
+Use `fs.open(path)` to read the object once you have configured access.
+
+### Use OpenDAL for native URLs
+
+To use OpenDAL for `s3://` and `s3a://` URLs in the current process, call
+`override_protocols("s3")` at startup. Use a context manager to restore the
+previous fsspec registrations when the block exits.
+
+```python
+import fsspec
+
+from opendalfs import S3FileSystem, override_protocols
+
+with override_protocols("s3"):
+    fs, path = fsspec.core.url_to_fs("s3://my-bucket/reports/summary.csv")
+    assert isinstance(fs, S3FileSystem)
+```
+
+### Register another service or adapter
+
+Register OSS with `register_service("oss")` before opening
+`opendal+oss://my-bucket/path/to/file`. For an application-specific protocol,
+subclass `ServiceFileSystem` and decorate it with `@register_service`.
+
+```python
+import fsspec
+
+from opendalfs import ServiceFileSystem, register_service
+
+assert register_service("oss").protocol == "opendal+oss"
+
+
+@register_service
+class AppMemoryFS(ServiceFileSystem):
+    service = "memory"
+    protocol = "app-memory"
+
+
+fs = fsspec.filesystem("app-memory")
+fs.pipe_file("hello.txt", b"hello\n")
+assert fs.cat_file("hello.txt") == b"hello\n"
+```
+
+The S3, GCS, and Azure adapters accept native OpenDAL settings and selected
+options from the corresponding fsspec libraries. See the [configuration
+reference](https://opendalfs.readthedocs.io/en/latest/reference/configuration.html)
+for the supported options.
 
 ## Community
 

@@ -34,7 +34,7 @@ prefix.
 
 The repository creates and reopens a chunked Zarr array through
 `FsspecStore.from_url`. The test runs against memory, local filesystem, and
-MinIO-backed S3 fixtures.
+Silo-backed S3 fixtures.
 
 See
 [`tests/integration/zarr/test_fsspec_store.py`](https://github.com/fsspec/opendalfs/blob/main/tests/integration/zarr/test_fsspec_store.py).
