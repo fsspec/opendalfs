@@ -9,10 +9,13 @@ from s3fs import S3FileSystem as S3FSFileSystem
 
 from opendalfs import (
     AzBlobFileSystem,
+    COSFileSystem,
     GCSFileSystem,
+    OBSFileSystem,
     OSSFileSystem,
     S3FileSystem,
     ServiceFileSystem,
+    TOSFileSystem,
     WebDAVFileSystem,
     all_services,
     get_service,
@@ -33,18 +36,34 @@ def test_installed_protocols_and_registry_lookup():
         ("opendal+azblob", AzBlobFileSystem),
         ("opendal+oss", OSSFileSystem),
         ("opendal+webdav", WebDAVFileSystem),
+        ("opendal+cos", COSFileSystem),
+        ("opendal+obs", OBSFileSystem),
+        ("opendal+tos", TOSFileSystem),
     ):
         adapter = get_service(protocol)
         assert issubclass(adapter, expected)
         assert get_filesystem_class(protocol) is adapter
 
     assert get_filesystem_class("s3") is S3FSFileSystem
-    assert {"azblob", "gcs", "oss", "s3", "webdav"} <= set(all_services())
+    assert {
+        "azblob",
+        "cos",
+        "gcs",
+        "obs",
+        "oss",
+        "s3",
+        "tos",
+        "webdav",
+    } <= set(all_services())
     assert get_service("s3") is S3FileSystem
     assert get_service("gs") is GCSFileSystem
     assert get_service("abfs") is AzBlobFileSystem
     assert get_service("oss") is OSSFileSystem
     assert get_service("webdav") is WebDAVFileSystem
+    assert get_service("cos") is COSFileSystem
+    assert get_service("obs") is OBSFileSystem
+    assert get_service("tos") is TOSFileSystem
+    assert get_service("tosfs") is TOSFileSystem
     with pytest.raises(ServiceNotFoundError):
         get_service("unknown-service")
 
@@ -87,6 +106,54 @@ def test_webdav_override_and_roundtrip(webdav_fs):
             stream.write(b"hello webdav")
         assert fs.cat_file(path) == b"hello webdav"
         assert fs.ls("/reports", detail=False) == ["/reports/summary.txt"]
+
+
+@pytest.mark.parametrize(
+    ("service", "proto", "adapter", "extra"),
+    [
+        (
+            "cos",
+            "cos",
+            COSFileSystem,
+            {"endpoint_url": "https://cos.ap-guangzhou.myqcloud.com"},
+        ),
+        (
+            "obs",
+            "obs",
+            OBSFileSystem,
+            {"endpoint_url": "https://obs.cn-north-4.myhuaweicloud.com", "anon": True},
+        ),
+        (
+            "tos",
+            "tos",
+            TOSFileSystem,
+            {
+                "endpoint_url": "https://tos-cn-beijing.volces.com",
+                "region": "cn-beijing",
+                "anon": True,
+            },
+        ),
+        (
+            "tos",
+            "tosfs",
+            TOSFileSystem,
+            {
+                "endpoint_url": "https://tos-cn-beijing.volces.com",
+                "region": "cn-beijing",
+                "anon": True,
+            },
+        ),
+    ],
+)
+def test_cloud_bucket_adapters_override_and_scope(service, proto, adapter, extra):
+    with override_protocols(service):
+        fs, path = url_to_fs(f"{proto}://my-bucket/reports/data.parquet", **extra)
+        assert isinstance(fs, adapter)
+        assert path == "my-bucket/reports/data.parquet"
+
+    pinned = adapter(bucket="my-bucket", **extra)
+    with pytest.raises(BucketScopeError, match="other-bucket"):
+        pinned.open(f"{proto}://other-bucket/key", "rb")
 
 
 def test_native_override_context():

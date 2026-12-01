@@ -32,7 +32,7 @@ test *args:
 
 # Run tests that do not require external storage services.
 unit *args:
-    uv run pytest -v -k "not s3 and not gcs and not azblob and not webdav and not TestOSS" "$@"
+    uv run pytest -v -k "not s3 and not gcs and not azblob and not webdav and not TestOSS and not TestCOS and not TestOBS and not TestTOS" "$@"
 
 # Run the test suite with a managed Silo S3 service.
 integration *args:

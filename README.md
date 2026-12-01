@@ -48,6 +48,9 @@ opendal+gcs://my-bucket/path/to/file
 opendal+azblob://my-container/path/to/file
 opendal+oss://my-bucket/path/to/file
 opendal+webdav:///path/to/file
+opendal+cos://my-bucket/path/to/file
+opendal+obs://my-bucket/path/to/file
+opendal+tos://my-bucket/path/to/file
 ```
 
 The prefixed protocols coexist with `s3fs`, `gcsfs`, `adlfs`, `ossfs`, and `webdav4`.

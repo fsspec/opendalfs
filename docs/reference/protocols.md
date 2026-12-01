@@ -11,6 +11,9 @@ fsspec discovers these protocols when `opendalfs` is installed.
 | `opendal+azblob` | `azblob` | Container |
 | `opendal+oss` | `oss` | Bucket |
 | `opendal+webdav` | `webdav` | None (endpoint-scoped) |
+| `opendal+cos` | `cos` | Bucket |
+| `opendal+obs` | `obs` | Bucket |
+| `opendal+tos` | `tos` | Bucket |
 
 The prefixed protocols coexist with native registrations such as the
 `s3fs` implementation of `s3://`.
@@ -27,6 +30,9 @@ URLs in the current Python process.
 | `"azblob"` | `az`, `abfs`, `abfss` |
 | `"oss"` | `oss` |
 | `"webdav"` | `webdav` |
+| `"cos"` | `cos` |
+| `"obs"` | `obs` |
+| `"tos"` | `tos`, `tosfs` |
 
 Pass a service name to override all its aliases, or pass an individual alias
 such as `"s3a"` or `"gs"` to override only that protocol. Call
@@ -83,7 +89,7 @@ The registration helper uses the following authority options.
 | OpenDAL service | OpenDAL authority option |
 | --- | --- |
 | `aliyun-drive` | `drive_type` |
-| `b2`, `cos`, `obs`, `tos`, `upyun` | `bucket` |
+| `b2`, `upyun` | `bucket` |
 
 Other runtime backends use hostless URLs such as
 `opendal+memory:///path/to/file`.

@@ -16,16 +16,22 @@ from fsspec.registry import (
 from .errors import ServiceNotFoundError
 from .services import (
     AzBlobFileSystem,
+    COSFileSystem,
     GCSFileSystem,
+    OBSFileSystem,
     OSSFileSystem,
     S3FileSystem,
     ServiceFileSystem,
+    TOSFileSystem,
     WebDAVFileSystem,
 )
 from .services.azblob import OpendalAzBlobFileSystem
+from .services.cos import OpendalCOSFileSystem
 from .services.gcs import OpendalGCSFileSystem
+from .services.obs import OpendalOBSFileSystem
 from .services.oss import OpendalOSSFileSystem
 from .services.s3 import OpendalS3FileSystem
+from .services.tos import OpendalTOSFileSystem
 from .services.webdav import OpendalWebDAVFileSystem
 
 
@@ -74,6 +80,27 @@ _BUILTIN_SERVICES = (
         OpendalWebDAVFileSystem,
         WebDAVFileSystem,
     ),
+    _ServiceEntry(
+        COSFileSystem.service,
+        OpendalCOSFileSystem.protocol,
+        (COSFileSystem.protocol,),
+        OpendalCOSFileSystem,
+        COSFileSystem,
+    ),
+    _ServiceEntry(
+        OBSFileSystem.service,
+        OpendalOBSFileSystem.protocol,
+        (OBSFileSystem.protocol,),
+        OpendalOBSFileSystem,
+        OBSFileSystem,
+    ),
+    _ServiceEntry(
+        TOSFileSystem.service,
+        OpendalTOSFileSystem.protocol,
+        TOSFileSystem.protocol,
+        OpendalTOSFileSystem,
+        TOSFileSystem,
+    ),
 )
 _BUILTIN_BY_NAME = {
     name: entry
@@ -86,9 +113,6 @@ _REGISTERED: dict[str, type[ServiceFileSystem]] = {}
 _AUTHORITY_OPTIONS = {
     "aliyun-drive": "drive_type",
     "b2": "bucket",
-    "cos": "bucket",
-    "obs": "bucket",
-    "tos": "bucket",
     "upyun": "bucket",
 }
 

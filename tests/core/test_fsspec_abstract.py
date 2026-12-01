@@ -99,6 +99,48 @@ class _WebDAVFixtures(_OpendalFixtures):
         return webdav_fs
 
 
+class _COSFixtures(_OpendalFixtures):
+    """Configure the OpenDAL COS backend when cloud credentials are provided."""
+
+    @pytest.fixture
+    def fs_path(self, cos_fs):
+        _, prefix = cos_fs
+        return f"{prefix}/contract"
+
+    @pytest.fixture
+    def fs(self, cos_fs):
+        fs, _ = cos_fs
+        return fs
+
+
+class _OBSFixtures(_OpendalFixtures):
+    """Configure the OpenDAL OBS backend when cloud credentials are provided."""
+
+    @pytest.fixture
+    def fs_path(self, obs_fs):
+        _, prefix = obs_fs
+        return f"{prefix}/contract"
+
+    @pytest.fixture
+    def fs(self, obs_fs):
+        fs, _ = obs_fs
+        return fs
+
+
+class _TOSFixtures(_OpendalFixtures):
+    """Configure the OpenDAL TOS backend when cloud credentials are provided."""
+
+    @pytest.fixture
+    def fs_path(self, tos_fs):
+        _, prefix = tos_fs
+        return f"{prefix}/contract"
+
+    @pytest.fixture
+    def fs(self, tos_fs):
+        fs, _ = tos_fs
+        return fs
+
+
 class TestMemoryCopy(AbstractCopyTests, _MemoryFixtures):
     pass
 
@@ -216,6 +258,66 @@ class TestWebDAVPipe(AbstractPipeTests, _WebDAVFixtures):
 
 
 class TestWebDAVOpen(AbstractOpenTests, _WebDAVFixtures):
+    pass
+
+
+class TestCOSCopy(AbstractCopyTests, _COSFixtures):
+    pass
+
+
+class TestCOSGet(AbstractGetTests, _COSFixtures):
+    pass
+
+
+class TestCOSPut(AbstractPutTests, _COSFixtures):
+    pass
+
+
+class TestCOSPipe(AbstractPipeTests, _COSFixtures):
+    pass
+
+
+class TestCOSOpen(AbstractOpenTests, _COSFixtures):
+    pass
+
+
+class TestOBSCopy(AbstractCopyTests, _OBSFixtures):
+    pass
+
+
+class TestOBSGet(AbstractGetTests, _OBSFixtures):
+    pass
+
+
+class TestOBSPut(AbstractPutTests, _OBSFixtures):
+    pass
+
+
+class TestOBSPipe(AbstractPipeTests, _OBSFixtures):
+    pass
+
+
+class TestOBSOpen(AbstractOpenTests, _OBSFixtures):
+    pass
+
+
+class TestTOSCopy(AbstractCopyTests, _TOSFixtures):
+    pass
+
+
+class TestTOSGet(AbstractGetTests, _TOSFixtures):
+    pass
+
+
+class TestTOSPut(AbstractPutTests, _TOSFixtures):
+    pass
+
+
+class TestTOSPipe(AbstractPipeTests, _TOSFixtures):
+    pass
+
+
+class TestTOSOpen(AbstractOpenTests, _TOSFixtures):
     pass
 
 

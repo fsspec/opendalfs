@@ -55,24 +55,26 @@ See {doc}`protocols` for both path forms.
 
 ## Translated service options
 
-The S3, GCS, Azure Blob, OSS, and WebDAV adapters accept these selected options
-from `s3fs`, `gcsfs`, `adlfs`, `ossfs`, and `webdav4`. The same translations apply
-to the installed `opendal+` protocols and native overrides.
+The built-in service adapters accept these selected options from their native
+fsspec implementations (`s3fs`, `gcsfs`, `adlfs`, `ossfs`, `webdav4`, `tosfs`,
+etc.). The same translations apply to the installed `opendal+` protocols and
+native overrides.
 
 | Adapter | Input | Meaning or OpenDAL equivalent |
 | --- | --- | --- |
 | S3 | `key`, `secret`, `token` | `access_key_id`, `secret_access_key`, `session_token`, respectively |
-| S3, GCS, Azure Blob, OSS, WebDAV | `endpoint_url` | `endpoint` |
+| S3, GCS, Azure Blob, OSS, WebDAV, COS, OBS, TOS | `endpoint_url` | `endpoint` |
 | S3 | `client_kwargs` | Accepts `endpoint_url` and `region_name`, mapped to `endpoint` and `region`. Other keys raise `ValueError`. |
-| S3 | `anon=True` | Defaults `skip_signature` to `"true"` |
+| S3, Azure Blob, OSS, OBS, TOS | `anon=True` | Defaults `skip_signature` to `"true"` |
 | S3 | `requester_pays=True` | Defaults `enable_request_payer` to `"true"` |
-| S3, OSS, WebDAV | `default_block_size` | `block_size` |
+| S3, OSS, WebDAV, COS, OBS, TOS | `default_block_size` | `block_size` |
 | GCS | `token="anon"` | Defaults `skip_signature` to `"true"` |
-| Azure Blob | `anon=True` | Defaults `skip_signature` to `"true"` |
 | OSS | `key`, `secret`, `token` | `access_key_id`, `access_key_secret`, `security_token`, respectively |
-| OSS | `anon=True` | Defaults `skip_signature` to `"true"` |
 | WebDAV | `base_url` | `endpoint` |
 | WebDAV | `auth=(username, password)` | `username`, `password` |
+| COS | `key`, `secret`, `token` | `secret_id`, `secret_key`, `security_token`, respectively |
+| OBS | `key`, `secret`, `token` | `access_key_id`, `secret_access_key`, `security_token`, respectively |
+| TOS | `key`, `secret`, `session_token` / `token` | `access_key_id`, `secret_access_key`, `security_token`, respectively |
 
 Conflicting values for a renamed option and its equivalent raise
 `ValueError`. Use native OpenDAL credential options for service-specific

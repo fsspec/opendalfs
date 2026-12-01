@@ -28,6 +28,12 @@ options.
 .. autoclass:: opendalfs.OSSFileSystem
 
 .. autoclass:: opendalfs.WebDAVFileSystem
+
+.. autoclass:: opendalfs.COSFileSystem
+
+.. autoclass:: opendalfs.OBSFileSystem
+
+.. autoclass:: opendalfs.TOSFileSystem
 ````
 
 ## Service lookup and registration
