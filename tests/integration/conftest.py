@@ -2,7 +2,7 @@ import fsspec
 import fsspec.config
 import pytest
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
 
 @pytest.fixture(params=("memory", "fs", "s3"))
@@ -14,7 +14,7 @@ def opendal_backend(request):
 def opendal_protocol(opendal_backend):
     if opendal_backend == "s3":
         return "opendal+s3"
-    return register_opendal_service(opendal_backend)
+    return register_service(opendal_backend).protocol
 
 
 @pytest.fixture

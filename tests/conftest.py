@@ -4,8 +4,7 @@ import os
 import pytest
 from botocore.exceptions import EndpointConnectionError
 
-from opendalfs import OpendalFileSystem
-from opendalfs.registry import OpendalS3FileSystem
+from opendalfs import OpendalFileSystem, get_service
 from tests.utils.s3 import S3Config, cleanup_bucket, create_test_bucket, get_s3_client
 
 
@@ -40,7 +39,7 @@ def s3_server(s3_config):
 @pytest.fixture
 def s3_fs(s3_server, s3_config):
     """Create the canonical-path S3 service adapter."""
-    fs = OpendalS3FileSystem(
+    fs = get_service("opendal+s3")(
         bucket=s3_config.bucket,
         endpoint=s3_config.endpoint,
         region=s3_config.region,

@@ -27,6 +27,7 @@ myst_heading_anchors = 3
 myst_enable_extensions = ["colon_fence"]
 
 exclude_patterns = ["_build"]
+nitpick_ignore = [("py:class", "S")]
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),

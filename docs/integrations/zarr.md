@@ -7,9 +7,9 @@ Zarr 3 provides `FsspecStore` for asynchronous access to any fsspec URL.
 ```python
 import zarr
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-register_opendal_service("memory")
+register_service("memory")
 store = zarr.storage.FsspecStore.from_url(
     "opendal+memory:///arrays/example",
 )

@@ -11,9 +11,9 @@ from pathlib import Path
 import fsspec
 from datasets import load_dataset
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-protocol = register_opendal_service("fs")
+protocol = register_service("fs").protocol
 storage_options = {"root": str(Path("storage").resolve())}
 data_url = "opendal+fs:///datasets/records.jsonl"
 

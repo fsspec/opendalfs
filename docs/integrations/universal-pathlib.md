@@ -9,9 +9,9 @@ interface.
 import fsspec
 from upath import UPath
 
-from opendalfs import register_opendal_service
+from opendalfs import register_service
 
-protocol = register_opendal_service("memory")
+protocol = register_service("memory").protocol
 fs = fsspec.filesystem(protocol, skip_instance_cache=True)
 root = UPath("universal-pathlib", protocol=protocol, **fs.storage_options)
 
