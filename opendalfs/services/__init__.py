@@ -1,3 +1,4 @@
+from .alluxio import AlluxioFileSystem
 from .azblob import AzBlobFileSystem
 from .base import ServiceFileSystem
 from .cos import COSFileSystem
@@ -12,6 +13,7 @@ from .tos import TOSFileSystem
 from .webdav import WebDAVFileSystem
 
 __all__ = [
+    "AlluxioFileSystem",
     "AzBlobFileSystem",
     "COSFileSystem",
     "DropboxFileSystem",

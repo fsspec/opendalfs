@@ -8,6 +8,7 @@ from fsspec.registry import get_filesystem_class
 from s3fs import S3FileSystem as S3FSFileSystem
 
 from opendalfs import (
+    AlluxioFileSystem,
     AzBlobFileSystem,
     COSFileSystem,
     DropboxFileSystem,
@@ -34,6 +35,7 @@ from opendalfs.errors import (
 
 def test_installed_protocols_and_registry_lookup():
     for protocol, expected in (
+        ("opendal+alluxio", AlluxioFileSystem),
         ("opendal+s3", S3FileSystem),
         ("opendal+gdrive", GDriveFileSystem),
         ("opendal+gcs", GCSFileSystem),
@@ -52,6 +54,7 @@ def test_installed_protocols_and_registry_lookup():
 
     assert get_filesystem_class("s3") is S3FSFileSystem
     assert {
+        "alluxio",
         "azblob",
         "cos",
         "dropbox",
@@ -96,6 +99,25 @@ def test_gdrive_root_relative_urls_and_credentials():
         GDriveFileSystem(root_file_id="folder-id", access_token="example")
     with pytest.raises(ValueError, match="access_token"):
         GDriveFileSystem(token="browser")
+
+
+def test_alluxio_proxy_paths_and_worker_options():
+    url = "alluxio:///reports/summary.csv"
+    with override_protocols("alluxio"):
+        fs, path = url_to_fs(
+            url,
+            endpoint="http://localhost:39999",
+            root="/team",
+            default_block_size=4096,
+        )
+        assert isinstance(fs, AlluxioFileSystem)
+        assert path == "/reports/summary.csv"
+        assert fs.unstrip_protocol(path) == url
+        with fs.open(path, size=0) as stream:
+            assert stream.blocksize == 4096
+
+    with pytest.raises(ValueError, match="REST proxy endpoint"):
+        AlluxioFileSystem(worker_hosts="worker:29999")
 
 
 def test_oss_override_and_scope_routing():

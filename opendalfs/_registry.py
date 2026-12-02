@@ -15,6 +15,7 @@ from fsspec.registry import (
 
 from .errors import ServiceNotFoundError
 from .services import (
+    AlluxioFileSystem,
     AzBlobFileSystem,
     COSFileSystem,
     DropboxFileSystem,
@@ -28,6 +29,7 @@ from .services import (
     TOSFileSystem,
     WebDAVFileSystem,
 )
+from .services.alluxio import OpendalAlluxioFileSystem
 from .services.azblob import OpendalAzBlobFileSystem
 from .services.cos import OpendalCOSFileSystem
 from .services.dropbox import OpendalDropboxFileSystem
@@ -51,6 +53,13 @@ class _ServiceEntry:
 
 
 _BUILTIN_SERVICES = (
+    _ServiceEntry(
+        AlluxioFileSystem.service,
+        OpendalAlluxioFileSystem.protocol,
+        (AlluxioFileSystem.protocol,),
+        OpendalAlluxioFileSystem,
+        AlluxioFileSystem,
+    ),
     _ServiceEntry(
         S3FileSystem.service,
         OpendalS3FileSystem.protocol,

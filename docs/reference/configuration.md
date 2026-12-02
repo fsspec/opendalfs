@@ -53,6 +53,12 @@ For an adapter with bucket or container routing, pass `bucket=` or
 `container=` to pin the scope. Omit it to select the scope from each path.
 See {doc}`protocols` for both path forms.
 
+For Alluxio, pass the full REST proxy `endpoint`, for example
+`http://localhost:39999`, and optionally a `root` directory. With `root="/warehouse"`,
+`opendal+alluxio:///orders.parquet` selects `/warehouse/orders.parquet`.
+The adapter does not implement `alluxiofs` worker discovery or underlying
+filesystem fallback; its `alluxio` override leaves `alluxiofs://` untouched.
+
 ## Translated service options
 
 The built-in service adapters accept these selected options from their native
@@ -67,7 +73,7 @@ installed `opendal+` protocols and native overrides.
 | S3 | `client_kwargs` | Accepts `endpoint_url` and `region_name`, mapped to `endpoint` and `region`. Other keys raise `ValueError`. |
 | S3, Azure Blob, OSS, OBS, TOS | `anon=True` | Defaults `skip_signature` to `"true"` |
 | S3 | `requester_pays=True` | Defaults `enable_request_payer` to `"true"` |
-| Google Drive, S3, OSS, WebDAV, COS, OBS, TOS, Dropbox, Hugging Face | `default_block_size` | `block_size` |
+| Alluxio, Google Drive, S3, OSS, WebDAV, COS, OBS, TOS, Dropbox, Hugging Face | `default_block_size` | `block_size` |
 | GCS | `token="anon"` | Defaults `skip_signature` to `"true"` |
 | OSS | `key`, `secret`, `token` | `access_key_id`, `access_key_secret`, `security_token`, respectively |
 | WebDAV | `base_url` | `endpoint` |

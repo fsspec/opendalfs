@@ -25,6 +25,8 @@ options.
 
 .. autoclass:: opendalfs.GCSFileSystem
 
+.. autoclass:: opendalfs.AlluxioFileSystem
+
 .. autoclass:: opendalfs.AzBlobFileSystem
 
 .. autoclass:: opendalfs.OSSFileSystem
