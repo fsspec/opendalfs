@@ -169,6 +169,12 @@ def test_buffered_write_beyond_block_size_on_all_backends(any_fs):
 
 
 @pytest.mark.asyncio
+async def test_open_async_rejects_autocommit_false(any_async_fs):
+    with pytest.raises(ValueError, match="autocommit=False"):
+        await any_async_fs.open_async("tx.bin", "wb", autocommit=False)
+
+
+@pytest.mark.asyncio
 async def test_open_async_write_concurrent_roundtrip(any_async_fs, gcs_config):
     _require_multipart_write(any_async_fs, gcs_config)
     data = b"y" * (6 * 2**20 + 3)

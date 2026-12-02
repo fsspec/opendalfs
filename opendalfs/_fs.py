@@ -16,7 +16,13 @@ from fsspec.callbacks import DEFAULT_CALLBACK
 from fsspec.implementations.local import trailing_sep
 from fsspec.utils import stringify_path, tokenize
 from opendal import AsyncOperator, Operator
-from opendal.exceptions import NotFound, Unsupported
+from opendal.exceptions import (
+    NotADirectory,
+    NotFound,
+    RangeNotSatisfied,
+    Unexpected,
+    Unsupported,
+)
 from opendal.layers import RetryLayer
 
 from ._file import (
@@ -221,36 +227,39 @@ class OpendalFileSystem(AsyncFileSystem):
 
         generation = self._cache_generation
 
-        if operator_path and not operator_path.endswith("/"):
-            try:
-                metadata = await handle.async_op.stat(operator_path)
-            except NotFound:
-                pass
-            except _OPENDAL_ERRORS as err:
-                raise _to_os_error(err, path) from err
-            else:
-                info = self._info_from_metadata(prefix + operator_path, metadata)
-                if info["type"] != "directory":
-                    out = [info]
-                    self._cache_listing(cache_path, out, generation)
-                    return out if detail else [info["name"]]
-
         out: list[dict[str, Any]] = []
         directory_path = self._directory_path(operator_path)
         try:
-            lister = await handle.async_op.list(directory_path)
-            async for entry in lister:
-                info = self._info_from_metadata(prefix + entry.path, entry.metadata)
-                # Some OpenDAL backends include the listed directory itself.  fsspec's
-                # ``ls`` contract only returns its children.
-                is_listed_directory = (
-                    info["type"] == "directory"
-                    and info["name"].rstrip("/") == cache_path
-                )
-                if not is_listed_directory:
-                    out.append(info)
+            try:
+                lister = await handle.async_op.list(directory_path)
+                async for entry in lister:
+                    info = self._info_from_metadata(prefix + entry.path, entry.metadata)
+                    # Some OpenDAL backends include the listed directory itself.  fsspec's
+                    # ``ls`` contract only returns its children.
+                    is_listed_directory = (
+                        info["type"] == "directory"
+                        and info["name"].rstrip("/") == cache_path
+                    )
+                    if not is_listed_directory:
+                        out.append(info)
+            except (NotFound, NotADirectory):
+                if operator_path.endswith("/"):
+                    raise
+
             if not out and operator_path:
-                await handle.async_op.stat(directory_path)
+                if not operator_path.endswith("/"):
+                    try:
+                        metadata = await handle.async_op.stat(operator_path)
+                    except NotFound:
+                        await handle.async_op.stat(directory_path)
+                    else:
+                        info = self._info_from_metadata(
+                            prefix + operator_path, metadata
+                        )
+                        if info["type"] != "directory":
+                            out = [info]
+                else:
+                    await handle.async_op.stat(directory_path)
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, path) from err
 
@@ -520,6 +529,36 @@ class OpendalFileSystem(AsyncFileSystem):
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, path) from err
 
+    async def _cat_file_clamped(
+        self,
+        operator: AsyncOperator,
+        path: str,
+        operator_path: str,
+        start: int | None,
+        end: int | None,
+        size: int | None = None,
+    ) -> bytes:
+        if size is None:
+            try:
+                info = await operator.stat(operator_path)
+            except _OPENDAL_ERRORS as err:
+                raise _to_os_error(err, path) from err
+            size = info.content_length
+
+        lo = (
+            0
+            if start is None
+            else (max(0, size + start) if start < 0 else min(size, start))
+        )
+        hi = (
+            size if end is None else (max(0, size + end) if end < 0 else min(size, end))
+        )
+        if not (length := _range_length(lo, hi)):
+            return b""
+        if lo == 0 and length == size:
+            return await self._read(operator, path, operator_path)
+        return await self._read(operator, path, operator_path, offset=lo, size=length)
+
     async def _cat_file(
         self, path: str, start: int | None = None, end: int | None = None, **kwargs
     ):
@@ -529,39 +568,155 @@ class OpendalFileSystem(AsyncFileSystem):
         if start is None and end is None:
             return await self._read(operator, path, operator_path)
 
+        if (start is not None and start < 0) or (end is not None and end < 0):
+            return await self._cat_file_clamped(
+                operator, path, operator_path, start, end
+            )
+
+        offset = 0 if start is None else start
+        if end is not None and not _range_length(offset, end):
+            return b""
+
         try:
-            info = await operator.stat(operator_path)
+            if end is not None:
+                return await operator.read(
+                    operator_path, offset=offset, size=end - offset
+                )
+            if offset > 0:
+                return await operator.read(operator_path, offset=offset)
+            return await operator.read(operator_path)
+        except (RangeNotSatisfied, Unexpected) as err:
+            # OpenDAL rejects ranges past EOF with RangeNotSatisfied (or
+            # Unexpected for short HTTP 206 bodies). Clamp only when the
+            # requested range actually exceeds the object size.
+            try:
+                info = await operator.stat(operator_path)
+            except _OPENDAL_ERRORS as stat_err:
+                raise _to_os_error(stat_err, path) from stat_err
+            size = info.content_length
+            if offset >= size or (end is not None and end > size):
+                return await self._cat_file_clamped(
+                    operator, path, operator_path, start, end, size=size
+                )
+            raise _to_os_error(err, path) from err
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, path) from err
-        size = info.content_length
 
-        if start is None:
-            start = 0
-        elif start < 0:
-            start = max(0, size + start)
-        else:
-            start = min(size, start)
+    def _cache_recursive_listing(
+        self,
+        root: str,
+        entries: list[dict[str, Any]],
+        generation: int,
+    ) -> dict[str, dict[str, Any]]:
+        """Populate dircache for a recursive listing and return directory infos."""
+        dirs: dict[str, dict[str, Any]] = {}
+        children: dict[str, dict[str, dict[str, Any]]] = {root: {}}
 
-        if end is None:
-            end = size
-        elif end < 0:
-            end = max(0, size + end)
-        else:
-            end = min(size, end)
+        for info in entries:
+            name = info["name"]
+            if info["type"] == "directory":
+                dirs[name] = info
+                children.setdefault(name, {})
 
-        if not (length := _range_length(start, end)):
-            return b""
-        if start == 0 and length == size:
-            return await self._read(operator, path, operator_path)
-        return await self._read(
-            operator, path, operator_path, offset=start, size=length
-        )
+            child_info = info
+            child_name = name
+            while child_name != root:
+                if root and not child_name.startswith(root + "/"):
+                    break
+                parent = self._parent(child_name)
+                if parent == child_name:
+                    break
+                children.setdefault(parent, {})[child_name] = child_info
+                if parent == root:
+                    break
+                parent_info = dirs.setdefault(
+                    parent, {"name": parent, "size": 0, "type": "directory"}
+                )
+                child_name = parent
+                child_info = parent_info
+
+        for directory, mapping in children.items():
+            self._cache_listing(
+                directory,
+                sorted(mapping.values(), key=lambda item: item["name"]),
+                generation,
+            )
+        return dirs
+
+    async def _list_recursive(
+        self,
+        handle: _Operator,
+        path: str,
+        operator_path: str,
+        prefix: str,
+        root: str,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        directory_path = self._directory_path(operator_path)
+        entries: list[dict[str, Any]] = []
+        root_info: dict[str, Any] | None = None
+        try:
+            try:
+                lister = await handle.async_op.list(directory_path, recursive=True)
+                async for entry in lister:
+                    info = self._info_from_metadata(prefix + entry.path, entry.metadata)
+                    if info["type"] == "directory" and info["name"] == root:
+                        root_info = info
+                    else:
+                        entries.append(info)
+            except (NotFound, NotADirectory):
+                if operator_path.endswith("/"):
+                    raise
+        except _OPENDAL_ERRORS as err:
+            raise _to_os_error(err, path) from err
+        return entries, root_info
 
     async def _find(self, path, maxdepth=None, withdirs=False, detail=False, **kwargs):
-        self._resolve_operator(path)
-        return await super()._find(
-            path, maxdepth=maxdepth, withdirs=withdirs, detail=detail, **kwargs
+        handle, operator_path = self._resolve_operator(path)
+        if maxdepth is not None or not handle.async_op.capability().list_with_recursive:
+            return await super()._find(
+                path, maxdepth=maxdepth, withdirs=withdirs, detail=detail, **kwargs
+            )
+
+        prefix = self._path_prefix(path)
+        root = (prefix + operator_path).rstrip("/")
+        generation = self._cache_generation
+        entries, root_info = await self._list_recursive(
+            handle, path, operator_path, prefix, root
         )
+
+        if not entries and root_info is None:
+            if operator_path:
+                try:
+                    info = await self._info(root)
+                except FileNotFoundError:
+                    return {} if detail else []
+                if info["type"] != "directory":
+                    return {info["name"]: info} if detail else [info["name"]]
+                root_info = info
+            self._cache_listing(root, [], generation)
+            if withdirs and root:
+                out = {
+                    root: root_info or {"name": root, "size": 0, "type": "directory"}
+                }
+                return out if detail else [root]
+            return {} if detail else []
+
+        dirs = self._cache_recursive_listing(root, entries, generation)
+        out: dict[str, dict[str, Any]] = {}
+        if withdirs:
+            if root:
+                out[root] = root_info or {
+                    "name": root,
+                    "size": 0,
+                    "type": "directory",
+                }
+            out.update(dirs)
+        for info in entries:
+            if withdirs or info["type"] != "directory":
+                out[info["name"]] = info
+
+        names = sorted(out)
+        return {name: out[name] for name in names} if detail else names
 
     async def _get_file(
         self,
@@ -689,6 +844,8 @@ class OpendalFileSystem(AsyncFileSystem):
         """Open a binary file asynchronously without compression."""
         if "b" not in mode or kwargs.get("compression"):
             raise ValueError("open_async requires a binary mode without compression")
+        if kwargs.get("autocommit") is False:
+            raise ValueError("open_async does not support autocommit=False")
 
         handle, operator_path = self._resolve_operator(path)
         path = self._strip_protocol(path)
@@ -725,20 +882,23 @@ class OpendalFileSystem(AsyncFileSystem):
 
         return file
 
-    async def _modified(self, path: str):
+    async def _modified(self, path: str, refresh: bool = False):
         """Get modified time (async version)"""
+        info = await self._info(path, refresh=refresh)
+        if "mtime" in info:
+            return info["mtime"]
         handle, operator_path = self._resolve_operator(path)
         try:
-            info = await handle.async_op.stat(operator_path)
+            metadata = await handle.async_op.stat(operator_path)
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, path) from err
-        return info.last_modified
+        return metadata.last_modified
 
     modified = sync_wrapper(_modified)
 
-    def checksum(self, path: str) -> int:
+    def checksum(self, path: str, refresh: bool = False) -> int:
         """Return an fsspec checksum token for the current file version."""
-        info = self.info(path, refresh=True)
+        info = self.info(path, refresh=refresh)
         etag = info.get("etag")
         if etag is not None:
             # OpenDAL preserves backend ETags as opaque strings.  Tokenization
