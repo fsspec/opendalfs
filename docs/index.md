@@ -1,88 +1,112 @@
+---
+myst:
+  html_meta:
+    description: >-
+      opendalfs is a unified fsspec backend powered by Apache OpenDAL for S3,
+      GCS, Azure Blob, Hugging Face Hub, WebDAV, and other storage services.
+---
+
 # opendalfs
 
-`opendalfs` makes storage services supported by Apache OpenDAL available through
-the fsspec API. You can use the same filesystem interface with pandas, Dask,
-Xarray, Zarr, PyArrow, and other libraries that accept fsspec URLs or filesystem
-objects.
+`opendalfs` is a unified [fsspec](https://filesystem-spec.readthedocs.io/)
+backend powered by [Apache OpenDAL](https://opendal.apache.org/). One
+lightweight Python package gives DuckDB, Polars, Pandas, Dask, PyArrow, Xarray,
+Zarr, and other fsspec libraries consistent sync and async access across cloud
+object storage, drives, model hubs, and any OpenDAL service — without
+installing per-cloud Python SDKs.
 
 ## Install and try it
 
-Install `opendalfs` from PyPI:
+Install `opendalfs` from PyPI (Python 3.12+):
 
 ```console
 pip install opendalfs
 ```
 
-Then create an in-memory filesystem and use the familiar fsspec interface. This
-example does not need credentials or leave files on disk:
+Run a self-contained read/write example using the generic `opendal://` protocol
+and OpenDAL's in-memory backend:
 
 ```python
-from opendalfs import OpendalFileSystem
+import fsspec
 
-fs = OpendalFileSystem("memory")
-fs.pipe_file("hello.txt", b"hello from opendalfs\n")
+with fsspec.open("opendal:///hello.txt", "wb", scheme="memory") as stream:
+    stream.write(b"hello from opendalfs\n")
 
-assert fs.cat_file("hello.txt") == b"hello from opendalfs\n"
+with fsspec.open("opendal:///hello.txt", "rb", scheme="memory") as stream:
+    assert stream.read() == b"hello from opendalfs\n"
 ```
 
-Continue with the {doc}`user-guide/quickstart` to use file-like objects and
-fsspec URLs.
+Continue with the {doc}`user-guide/quickstart` or jump straight to your storage
+or library below.
 
 ::::{grid} 1 2 2 2
 :gutter: 3
 
-:::{grid-item-card} Get started
-:link: user-guide/quickstart
-:link-type: doc
-
-Follow the first user guide from installation through fsspec URL access.
-:::
-
-:::{grid-item-card} Connect storage
+:::{grid-item-card} Quickstart & connecting
 :link: user-guide/connecting-to-storage
 :link-type: doc
 
-Choose an OpenDAL service and pass its configuration through fsspec.
+Choose between `opendal+<service>://` URLs, native protocol overrides, and
+generic `opendal://` access.
 :::
 
-:::{grid-item-card} Use an integration
+:::{grid-item-card} Services & protocols
+:link: reference/protocols
+:link-type: doc
+
+Browse all 14 built-in storage adapters, native overrides, URL forms, and
+runtime service registration.
+:::
+
+:::{grid-item-card} Ecosystem integrations
 :link: integrations/index
 :link-type: doc
 
-Find examples backed by the repository's integration tests.
+Explore CI-tested examples for DuckDB, Polars, Pandas, Dask, PyArrow, Xarray,
+Zarr, Airflow, Prefect, and more.
 :::
 
-:::{grid-item-card} Read the API reference
-:link: reference/api
+:::{grid-item-card} Configuration & API
+:link: reference/configuration
 :link-type: doc
 
-Inspect the public classes and registration helpers provided by `opendalfs`.
+Look up adapter settings, native fsspec option translations, and the Python API
+reference.
 :::
 ::::
 
+## Storage families at a glance
+
+| Storage family | Built-in services | URL form |
+| --- | --- | --- |
+| Cloud object storage | S3, GCS, Azure Blob, OSS, COS, OBS, TOS, OpenStack Swift | `opendal+<service>://<bucket-or-container>/<key>` |
+| Drives & namespaces | WebDAV, Dropbox, Google Drive, Alluxio | `opendal+<service>:///<path>` |
+| Model hub & content-addressed | Hugging Face Hub, IPFS / IPNS | `opendal+huggingface://...`, `opendal+ipfs://<cid>/<path>` |
+| Any other OpenDAL service | `memory`, `fs`, `b2`, `ftp`, `http`, etc. | `opendal:///<path>` (`scheme=...`) or `register_service()` |
+
+See {doc}`reference/protocols` for the complete service matrix and service notes.
+
 ## Where opendalfs fits
 
-OpenDAL connects to storage services. fsspec defines the Python filesystem
-interface used by the wider data ecosystem. `opendalfs` adapts the OpenDAL
-Python binding to that interface.
-
-Configuration travels down through the stack, while file operations travel up:
+OpenDAL implements the Rust-backed storage connectors. fsspec defines the
+Python filesystem interface used across the data ecosystem. `opendalfs` bridges
+the two:
 
 ```text
-pandas, Dask, Xarray, Zarr, PyArrow, ...
-                    |
-               fsspec API
-                    |
-                opendalfs
-                    |
-         OpenDAL Python binding
-                    |
-          S3, GCS, Azure, ...
+DuckDB, Polars, Pandas, Dask, PyArrow, Xarray, Zarr, ...
+                        |
+                   fsspec API
+                        |
+                    opendalfs
+                        |
+             Apache OpenDAL (Rust)
+                        |
+   S3, GCS, Azure Blob, Hugging Face, WebDAV, ...
 ```
 
-OpenDAL remains the source of truth for service configuration. This site
-documents the fsspec adapter, its URL rules, and the integrations tested in this
-repository.
+OpenDAL remains the source of truth for backend-specific service options. This
+site documents the fsspec adapter, URL and routing rules, option translations,
+and tested integrations.
 
 ```{toctree}
 :hidden:
