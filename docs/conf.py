@@ -40,6 +40,7 @@ intersphinx_mapping = {
 
 html_theme = "pydata_sphinx_theme"
 html_title = "opendalfs"
+html_baseurl = "https://opendalfs.readthedocs.io/en/latest/"
 html_theme_options = {
     "github_url": "https://github.com/fsspec/opendalfs",
     "navigation_with_keys": True,

@@ -4,65 +4,29 @@
 [![Tests](https://github.com/fsspec/opendalfs/actions/workflows/tests.yml/badge.svg)](https://github.com/fsspec/opendalfs/actions/workflows/tests.yml)
 [![License](https://img.shields.io/github/license/fsspec/opendalfs)](https://github.com/fsspec/opendalfs/blob/main/LICENSE)
 
-`opendalfs` is a [fsspec](https://filesystem-spec.readthedocs.io/) filesystem
-backed by [Apache OpenDAL](https://opendal.apache.org/). It lets Python libraries
-that work with fsspec use storage services supported by OpenDAL.
+**`opendalfs` is a unified [fsspec](https://filesystem-spec.readthedocs.io/) backend powered by [Apache OpenDAL](https://opendal.apache.org/).**
+
+Install one lightweight package to give Pandas, DuckDB, Polars, Dask, PyArrow,
+Xarray, Zarr, and other fsspec-compatible libraries consistent sync and async
+access to cloud object storage, drives, model hubs, and any OpenDAL service —
+without installing per-cloud Python SDKs.
 
 **Documentation:** [opendalfs.readthedocs.io](https://opendalfs.readthedocs.io/)
 
 ## Installation
 
-`opendalfs` requires Python 3.12 or newer.
+`opendalfs` requires Python 3.12 or newer:
 
 ```console
 pip install opendalfs
 ```
 
-## Quick start
+## Three ways to connect
 
-The OpenDAL memory service provides a small example that needs no credentials
-and writes nothing to disk:
+### 1. Prefixed URLs (recommended, coexists with native fsspec packages)
 
-```python
-from opendalfs import OpendalFileSystem
-
-fs = OpendalFileSystem("memory")
-fs.pipe_file("hello.txt", b"hello from opendalfs\n")
-
-assert fs.cat_file("hello.txt") == b"hello from opendalfs\n"
-```
-
-`OpendalFileSystem` implements the fsspec filesystem interface, including
-methods such as `open`, `ls`, `glob`, `info`, and `rm`. Use
-`OpendalFileSystem(service, **options)` to connect directly to any OpenDAL
-backend.
-
-## Connect to storage
-
-Installing `opendalfs` makes these URLs available to fsspec and libraries
-that use it.
-
-```text
-opendal+alluxio:///warehouse/orders.parquet
-opendal+s3://my-bucket/path/to/file
-opendal+gdrive:///Reports/summary.csv
-opendal+gcs://my-bucket/path/to/file
-opendal+azblob://my-container/path/to/file
-opendal+oss://my-bucket/path/to/file
-opendal+webdav:///path/to/file
-opendal+cos://my-bucket/path/to/file
-opendal+obs://my-bucket/path/to/file
-opendal+tos://my-bucket/path/to/file
-opendal+dropbox:///path/to/file
-opendal+swift://my-container/path/to/file
-opendal+huggingface://datasets/owner/repo/path/to/file
-opendal+ipfs://bafybeig.../path/to/file
-```
-
-The prefixed protocols coexist with `s3fs`, `gcsfs`, `adlfs`, `ossfs`,
-`webdav4`, `tosfs`, `dropboxdrivefs`, `swiftspec`, `huggingface_hub`, and
-`ipfsspec`. The bucket, container, or IPFS CID in each URL selects where the
-operation runs.
+Built-in `opendal+<service>://` protocols work immediately alongside `s3fs`,
+`gcsfs`, `adlfs`, `huggingface_hub`, and other fsspec libraries:
 
 ```python
 import fsspec
@@ -73,13 +37,10 @@ fs, path = fsspec.core.url_to_fs(
 )
 ```
 
-Use `fs.open(path)` to read the object once you have configured access.
+### 2. Native protocol overrides (drop-in for existing URLs)
 
-### Use OpenDAL for native URLs
-
-To use OpenDAL for `s3://` and `s3a://` URLs in the current process, call
-`override_protocols("s3")` at startup. Use a context manager to restore the
-previous fsspec registrations when the block exits.
+Use `override_protocols(...)` to route standard URLs such as `s3://`, `gs://`,
+`abfs://`, or `hf://` through OpenDAL in the current process:
 
 ```python
 import fsspec
@@ -91,49 +52,46 @@ with override_protocols("s3"):
     assert isinstance(fs, S3FileSystem)
 ```
 
-### Read IPFS and IPNS content
+### 3. Generic `opendal://` or `OpendalFileSystem` (any OpenDAL backend)
 
-The IPFS adapter is read-only and talks to an IPFS HTTP gateway. Pass the
-gateway as `endpoint=` (or `gateway_addr=`, or set `IPFS_GATEWAY`). The URL
-authority is a CID, or an IPNS name for `ipns://` URLs.
-
-```python
-import fsspec
-
-url = "opendal+ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/README.md"
-fs, path = fsspec.core.url_to_fs(url, endpoint="https://ipfs.io")
-assert fs.unstrip_protocol(path) == url
-```
-
-### Register another service or adapter
-
-Register another OpenDAL backend such as Backblaze B2 with `register_service("b2")`
-before opening `opendal+b2://my-bucket/path/to/file`. For an application-specific
-protocol, subclass `ServiceFileSystem` and decorate it with `@register_service`.
+Pass `scheme=` and native OpenDAL options to reach **any** backend compiled
+into the OpenDAL wheel (such as `memory`, `fs`, `ftp`, or `http`) with zero
+extra registration:
 
 ```python
 import fsspec
 
-from opendalfs import ServiceFileSystem, register_service
+with fsspec.open("opendal:///hello.txt", "wb", scheme="memory") as stream:
+    stream.write(b"hello from opendalfs\n")
 
-assert register_service("oss").protocol == "opendal+oss"
-
-
-@register_service
-class AppMemoryFS(ServiceFileSystem):
-    service = "memory"
-    protocol = "app-memory"
-
-
-fs = fsspec.filesystem("app-memory")
-fs.pipe_file("hello.txt", b"hello\n")
-assert fs.cat_file("hello.txt") == b"hello\n"
+with fsspec.open("opendal:///hello.txt", "rb", scheme="memory") as stream:
+    assert stream.read() == b"hello from opendalfs\n"
 ```
 
-The S3, GCS, and Azure adapters accept native OpenDAL settings and selected
-options from the corresponding fsspec libraries. See the [configuration
-reference](https://opendalfs.readthedocs.io/en/latest/reference/configuration.html)
-for the supported options.
+You can also construct `OpendalFileSystem("memory")` directly or register a
+custom protocol with `register_service(...)`.
+
+## Supported storage families
+
+| Storage family | Built-in services | URL form |
+| --- | --- | --- |
+| Cloud object storage | S3, GCS, Azure Blob, OSS, COS, OBS, TOS, OpenStack Swift | `opendal+<service>://<bucket-or-container>/<key>` |
+| Drives & namespaces | WebDAV, Dropbox, Google Drive, Alluxio | `opendal+<service>:///<path>` |
+| Model hub & content-addressed | Hugging Face Hub, IPFS / IPNS | `opendal+huggingface://...`, `opendal+ipfs://<cid>/<path>` |
+| Any other OpenDAL service | `memory`, `fs`, `b2`, `ftp`, `http`, etc. | `opendal:///<path>` (`scheme=...`) or `register_service()` |
+
+See [Services and protocols](https://opendalfs.readthedocs.io/en/latest/reference/protocols.html)
+and the [Configuration reference](https://opendalfs.readthedocs.io/en/latest/reference/configuration.html)
+for the complete protocol matrix, native overrides, and option translations.
+
+## Ecosystem integrations
+
+Tested with **DuckDB**, **Polars**, **Pandas**, **Dask**, **PyArrow**,
+**Xarray**, **Zarr**, **Kerchunk**, **Rechunker**, **Hugging Face Datasets**,
+**PyTorch Lightning**, **TorchData**, **DVC Objects**, **Airflow**,
+**Prefect**, **Intake**, **Universal Pathlib**, and seekable **`zipfile`**
+archives. See the [Integrations guide](https://opendalfs.readthedocs.io/en/latest/integrations/index.html)
+for runnable examples.
 
 ## Community
 
