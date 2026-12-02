@@ -50,6 +50,7 @@ Changelog = "https://github.com/fsspec/opendalfs/releases"
 "opendal+tos" = "opendalfs.services.tos:OpendalTOSFileSystem"
 "opendal+huggingface" = "opendalfs.services.huggingface:OpendalHuggingFaceFileSystem"
 "opendal+ipfs" = "opendalfs.services.ipfs:OpendalIPFSFileSystem"
+"opendal+swift" = "opendalfs.services.swift:OpendalSwiftFileSystem"
 
 [dependency-groups]
 bench = [

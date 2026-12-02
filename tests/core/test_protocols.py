@@ -24,6 +24,7 @@ from opendalfs import (
     OSSFileSystem,
     S3FileSystem,
     ServiceFileSystem,
+    SwiftFileSystem,
     TOSFileSystem,
     WebDAVFileSystem,
     all_services,
@@ -53,6 +54,7 @@ def test_installed_protocols_and_registry_lookup():
         ("opendal+dropbox", DropboxFileSystem),
         ("opendal+huggingface", HuggingFaceFileSystem),
         ("opendal+ipfs", IPFSFileSystem),
+        ("opendal+swift", SwiftFileSystem),
     ):
         adapter = get_service(protocol)
         assert issubclass(adapter, expected)
@@ -71,6 +73,7 @@ def test_installed_protocols_and_registry_lookup():
         "obs",
         "oss",
         "s3",
+        "swift",
         "tos",
         "webdav",
     } <= set(all_services())
@@ -81,6 +84,7 @@ def test_installed_protocols_and_registry_lookup():
     assert get_service("webdav") is WebDAVFileSystem
     assert get_service("cos") is COSFileSystem
     assert get_service("obs") is OBSFileSystem
+    assert get_service("swift") is SwiftFileSystem
     assert get_service("tos") is TOSFileSystem
     assert get_service("tosfs") is TOSFileSystem
     assert get_service("dropbox") is DropboxFileSystem
@@ -204,6 +208,12 @@ def test_webdav_override_and_roundtrip(webdav_fs):
                 "anon": True,
             },
         ),
+        (
+            "swift",
+            "swift",
+            SwiftFileSystem,
+            {"endpoint_url": "https://swift.example.org/v1/AUTH_test", "token": "test"},
+        ),
     ],
 )
 def test_cloud_bucket_adapters_override_and_scope(service, proto, adapter, extra):
@@ -212,7 +222,13 @@ def test_cloud_bucket_adapters_override_and_scope(service, proto, adapter, extra
         assert isinstance(fs, adapter)
         assert path == "my-bucket/reports/data.parquet"
 
-    pinned = adapter(bucket="my-bucket", **extra)
+    pinned = adapter(
+        **{adapter.authority_option: "my-bucket"},
+        default_block_size=4096,
+        **extra,
+    )
+    with pinned.open(f"{proto}://my-bucket/key", "rb", size=0) as stream:
+        assert stream.blocksize == 4096
     with pytest.raises(BucketScopeError, match="other-bucket"):
         pinned.open(f"{proto}://other-bucket/key", "rb")
 

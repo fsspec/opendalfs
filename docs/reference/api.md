@@ -37,6 +37,8 @@ service-specific option preparation. See {doc}`protocols` for path rules and
 
 .. autoclass:: opendalfs.OBSFileSystem
 
+.. autoclass:: opendalfs.SwiftFileSystem
+
 .. autoclass:: opendalfs.TOSFileSystem
 
 .. autoclass:: opendalfs.DropboxFileSystem

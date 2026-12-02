@@ -54,13 +54,15 @@ opendal+cos://my-bucket/path/to/file
 opendal+obs://my-bucket/path/to/file
 opendal+tos://my-bucket/path/to/file
 opendal+dropbox:///path/to/file
+opendal+swift://my-container/path/to/file
 opendal+huggingface://datasets/owner/repo/path/to/file
 opendal+ipfs://bafybeig.../path/to/file
 ```
 
 The prefixed protocols coexist with `s3fs`, `gcsfs`, `adlfs`, `ossfs`,
-`webdav4`, `tosfs`, `dropboxdrivefs`, `huggingface_hub`, and `ipfsspec`.
-The bucket, container, or IPFS CID in each URL selects where the operation runs.
+`webdav4`, `tosfs`, `dropboxdrivefs`, `swiftspec`, `huggingface_hub`, and
+`ipfsspec`. The bucket, container, or IPFS CID in each URL selects where the
+operation runs.
 
 ```python
 import fsspec

@@ -367,3 +367,15 @@ def test_recursive_copy_preserves_empty_directories(any_fs):
     any_fs.copy("source", "target", recursive=True)
 
     assert any_fs.isdir("target/empty")
+
+
+class TestSwift(AbstractOpenTests, AbstractPipeTests, _OpendalFixtures):
+    """Read and write objects in an explicitly configured Swift container."""
+
+    @pytest.fixture
+    def fs_path(self, swift_fs):
+        return swift_fs[1]
+
+    @pytest.fixture
+    def fs(self, swift_fs):
+        return swift_fs[0]
