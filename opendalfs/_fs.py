@@ -16,7 +16,7 @@ from fsspec.callbacks import DEFAULT_CALLBACK
 from fsspec.implementations.local import trailing_sep
 from fsspec.utils import stringify_path, tokenize
 from opendal import AsyncOperator, Operator
-from opendal.exceptions import NotFound, Unsupported
+from opendal.exceptions import NotFound, RangeNotSatisfied, Unexpected, Unsupported
 from opendal.layers import RetryLayer
 
 from ._file import (
@@ -520,6 +520,36 @@ class OpendalFileSystem(AsyncFileSystem):
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, path) from err
 
+    async def _cat_file_clamped(
+        self,
+        operator: AsyncOperator,
+        path: str,
+        operator_path: str,
+        start: int | None,
+        end: int | None,
+        size: int | None = None,
+    ) -> bytes:
+        if size is None:
+            try:
+                info = await operator.stat(operator_path)
+            except _OPENDAL_ERRORS as err:
+                raise _to_os_error(err, path) from err
+            size = info.content_length
+
+        lo = (
+            0
+            if start is None
+            else (max(0, size + start) if start < 0 else min(size, start))
+        )
+        hi = (
+            size if end is None else (max(0, size + end) if end < 0 else min(size, end))
+        )
+        if not (length := _range_length(lo, hi)):
+            return b""
+        if lo == 0 and length == size:
+            return await self._read(operator, path, operator_path)
+        return await self._read(operator, path, operator_path, offset=lo, size=length)
+
     async def _cat_file(
         self, path: str, start: int | None = None, end: int | None = None, **kwargs
     ):
@@ -529,33 +559,39 @@ class OpendalFileSystem(AsyncFileSystem):
         if start is None and end is None:
             return await self._read(operator, path, operator_path)
 
+        if (start is not None and start < 0) or (end is not None and end < 0):
+            return await self._cat_file_clamped(
+                operator, path, operator_path, start, end
+            )
+
+        offset = 0 if start is None else start
+        if end is not None and not _range_length(offset, end):
+            return b""
+
         try:
-            info = await operator.stat(operator_path)
+            if end is not None:
+                return await operator.read(
+                    operator_path, offset=offset, size=end - offset
+                )
+            if offset > 0:
+                return await operator.read(operator_path, offset=offset)
+            return await operator.read(operator_path)
+        except (RangeNotSatisfied, Unexpected) as err:
+            # OpenDAL rejects ranges past EOF with RangeNotSatisfied (or
+            # Unexpected for short HTTP 206 bodies). Clamp only when the
+            # requested range actually exceeds the object size.
+            try:
+                info = await operator.stat(operator_path)
+            except _OPENDAL_ERRORS as stat_err:
+                raise _to_os_error(stat_err, path) from stat_err
+            size = info.content_length
+            if offset >= size or (end is not None and end > size):
+                return await self._cat_file_clamped(
+                    operator, path, operator_path, start, end, size=size
+                )
+            raise _to_os_error(err, path) from err
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, path) from err
-        size = info.content_length
-
-        if start is None:
-            start = 0
-        elif start < 0:
-            start = max(0, size + start)
-        else:
-            start = min(size, start)
-
-        if end is None:
-            end = size
-        elif end < 0:
-            end = max(0, size + end)
-        else:
-            end = min(size, end)
-
-        if not (length := _range_length(start, end)):
-            return b""
-        if start == 0 and length == size:
-            return await self._read(operator, path, operator_path)
-        return await self._read(
-            operator, path, operator_path, offset=start, size=length
-        )
 
     async def _find(self, path, maxdepth=None, withdirs=False, detail=False, **kwargs):
         self._resolve_operator(path)
@@ -689,6 +725,8 @@ class OpendalFileSystem(AsyncFileSystem):
         """Open a binary file asynchronously without compression."""
         if "b" not in mode or kwargs.get("compression"):
             raise ValueError("open_async requires a binary mode without compression")
+        if kwargs.get("autocommit") is False:
+            raise ValueError("open_async does not support autocommit=False")
 
         handle, operator_path = self._resolve_operator(path)
         path = self._strip_protocol(path)

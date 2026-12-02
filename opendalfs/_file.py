@@ -141,11 +141,9 @@ class OpendalBufferedFile(AbstractBufferedFile):
                     "wb",
                     **self.fs._writer_options(op, self.kwargs, exclusive),
                 )
-                try:
-                    writer.write(payload)
-                    writer.flush()
-                finally:
-                    writer.close()
+                writer.write(payload)
+                writer.flush()
+                writer.close()
         except _OPENDAL_ERRORS as err:
             mapped = _to_os_error(err, self.path, exclusive=exclusive)
             if isinstance(mapped, FileExistsError):
@@ -158,12 +156,13 @@ class OpendalBufferedFile(AbstractBufferedFile):
         if not self._initiated:
             raise RuntimeError("Upload has not been initiated")
 
+        if self._buffer_until_commit and not final:
+            return False
+
         self.buffer.seek(0)
         chunk = self.buffer.read()
 
         if self._buffer_until_commit:
-            if not final:
-                return False
             payload = self._staged_prefix + chunk
             self._staged_prefix = b""
             if not self.autocommit:
@@ -199,10 +198,14 @@ class OpendalBufferedFile(AbstractBufferedFile):
                 )
             self._opendal_writer.write(chunk)
         except _OPENDAL_ERRORS as err:
+            self._opendal_writer = None
             mapped = _to_os_error(err, self.path, exclusive=exclusive)
             if isinstance(mapped, FileExistsError):
                 self.closed = True
             raise mapped from err
+        except BaseException:
+            self._opendal_writer = None
+            raise
 
     def _initiate_upload(self) -> None:
         """Prepare for uploading"""
@@ -296,15 +299,7 @@ class OpendalBufferedFile(AbstractBufferedFile):
         try:
             super().close()
         finally:
-            if self.autocommit and self._opendal_writer is not None:
-                try:
-                    self._opendal_writer.close()
-                except _OPENDAL_ERRORS as err:
-                    raise _to_os_error(
-                        err, self.path, exclusive=self.mode == "xb"
-                    ) from err
-                finally:
-                    self._opendal_writer = None
+            self._opendal_writer = None
 
 
 class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
@@ -396,25 +391,30 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
                 )
             await self._opendal_writer.write(chunk)
         except _OPENDAL_ERRORS as err:
+            self._opendal_writer = None
             mapped = _to_os_error(err, self.path, exclusive=self._exclusive_create)
             if isinstance(mapped, FileExistsError):
                 self.closed = True
             raise mapped from err
+        except BaseException:
+            self._opendal_writer = None
+            raise
 
     async def _upload_chunk(self, final: bool = False):
         if not self._initiated:
             raise RuntimeError("Upload has not been initiated")
 
-        self.buffer.seek(0)
-        chunk = self.buffer.read()
-
         if not _can_multi_write(self._handle.async_op):
             if not final:
                 return False
-            payload = self._staged_prefix + chunk
+            self.buffer.seek(0)
+            payload = self._staged_prefix + self.buffer.read()
             self._staged_prefix = b""
             await self._write_payload(payload)
             return None
+
+        self.buffer.seek(0)
+        chunk = self.buffer.read()
 
         if not chunk and not final:
             return False
@@ -501,12 +501,4 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
         try:
             await super().close()
         finally:
-            if self._opendal_writer is not None:
-                try:
-                    await self._opendal_writer.close()
-                except _OPENDAL_ERRORS as err:
-                    raise _to_os_error(
-                        err, self.path, exclusive=self._exclusive_create
-                    ) from err
-                finally:
-                    self._opendal_writer = None
+            self._opendal_writer = None
