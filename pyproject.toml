@@ -25,7 +25,7 @@ classifiers = [
 ]
 requires-python = ">=3.12,<4.0"
 dependencies = [
-    "fsspec",
+    "fsspec>=2024.2.0",
     "opendal>=0.47.5,<0.48",
 ]
 

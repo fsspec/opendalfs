@@ -3163,7 +3163,7 @@ test = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fsspec" },
+    { name = "fsspec", specifier = ">=2024.2.0" },
     { name = "opendal", specifier = ">=0.47.5,<0.48" },
 ]
 
