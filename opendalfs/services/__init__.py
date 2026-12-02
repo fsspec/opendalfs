@@ -6,6 +6,7 @@ from .dropbox import DropboxFileSystem
 from .gcs import GCSFileSystem
 from .gdrive import GDriveFileSystem
 from .huggingface import HuggingFaceFileSystem
+from .ipfs import IPFSFileSystem
 from .obs import OBSFileSystem
 from .oss import OSSFileSystem
 from .s3 import S3FileSystem
@@ -20,6 +21,7 @@ __all__ = [
     "GCSFileSystem",
     "GDriveFileSystem",
     "HuggingFaceFileSystem",
+    "IPFSFileSystem",
     "OBSFileSystem",
     "OSSFileSystem",
     "S3FileSystem",

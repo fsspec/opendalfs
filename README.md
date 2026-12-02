@@ -55,11 +55,12 @@ opendal+obs://my-bucket/path/to/file
 opendal+tos://my-bucket/path/to/file
 opendal+dropbox:///path/to/file
 opendal+huggingface://datasets/owner/repo/path/to/file
+opendal+ipfs://bafybeig.../path/to/file
 ```
 
 The prefixed protocols coexist with `s3fs`, `gcsfs`, `adlfs`, `ossfs`,
-`webdav4`, `tosfs`, `dropboxdrivefs`, and `huggingface_hub`.
-The bucket or container in each URL selects where the operation runs.
+`webdav4`, `tosfs`, `dropboxdrivefs`, `huggingface_hub`, and `ipfsspec`.
+The bucket, container, or IPFS CID in each URL selects where the operation runs.
 
 ```python
 import fsspec
@@ -86,6 +87,20 @@ from opendalfs import S3FileSystem, override_protocols
 with override_protocols("s3"):
     fs, path = fsspec.core.url_to_fs("s3://my-bucket/reports/summary.csv")
     assert isinstance(fs, S3FileSystem)
+```
+
+### Read IPFS and IPNS content
+
+The IPFS adapter is read-only and talks to an IPFS HTTP gateway. Pass the
+gateway as `endpoint=` (or `gateway_addr=`, or set `IPFS_GATEWAY`). The URL
+authority is a CID, or an IPNS name for `ipns://` URLs.
+
+```python
+import fsspec
+
+url = "opendal+ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/README.md"
+fs, path = fsspec.core.url_to_fs(url, endpoint="https://ipfs.io")
+assert fs.unstrip_protocol(path) == url
 ```
 
 ### Register another service or adapter

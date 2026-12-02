@@ -18,9 +18,11 @@ fsspec discovers these protocols when `opendalfs` is installed.
 | `opendal+tos` | `tos` | Bucket |
 | `opendal+dropbox` | `dropbox` | None (account-scoped) |
 | `opendal+huggingface` | `huggingface` | Repository (`[datasets\|spaces\|models/]owner/repo[@rev]`) |
+| `opendal+ipfs` | `ipfs` | CID or IPNS name |
 
 The prefixed protocols coexist with native registrations such as the
-`s3fs` implementation of `s3://`.
+`s3fs` implementation of `s3://`. Installing `ipfsspec` also registers
+`ipfs://` and `ipns://`, which {func}`opendalfs.override_protocols` can replace.
 
 Dropbox URLs have no bucket or container: `opendal+dropbox:///Documents/report.pdf`
 selects `Documents/report.pdf` relative to the configured Dropbox root.
@@ -44,6 +46,7 @@ URLs in the current Python process.
 | `"tos"` | `tos`, `tosfs` |
 | `"dropbox"` | `dropbox` |
 | `"huggingface"` | `hf` |
+| `"ipfs"` | `ipfs`, `ipns` |
 
 Pass a service name to override all its aliases, or pass an individual alias
 such as `"s3a"` or `"gs"` to override only that protocol. Call
@@ -126,6 +129,24 @@ fs, path = url_to_fs("example-memory:///notes.txt")
 fs.pipe_file(path, b"example")
 assert fs.cat_file(path) == b"example"
 ```
+
+## IPFS and IPNS paths
+
+OpenDAL's ipfs service is read-only and requires a `root` that starts with
+`/ipfs/` or `/ipns/`. The adapter maps the OpenDAL root to the URL authority.
+
+| Filesystem configuration | Accepted forms for the same object |
+| --- | --- |
+| Unpinned | `opendal+ipfs://bafybeig.../reports/summary.csv` or `bafybeig.../reports/summary.csv` |
+| Pinned with `root="/ipfs/bafybeig..."` | The same forms, plus the bare key `reports/summary.csv` |
+| IPNS | `opendal+ipfs://en.wikipedia-on-ipfs.org/wiki/index.html`, or `ipfs://` replaced by `ipns://` after overriding it |
+
+An `ipns://` URL selects the IPNS namespace; `opendal+ipfs://` and scheme-less
+paths use the IPFS namespace. A pinned filesystem raises
+{exc}`opendalfs.errors.BucketScopeError` for a CID or IPNS name outside its
+root, or for the other namespace. Reading from the bare account root such as
+`fs.ls("/")` raises {exc}`opendalfs.errors.UnsupportedOperationError` because
+the service needs a content address.
 
 ## Bucket and container paths
 

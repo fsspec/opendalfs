@@ -22,6 +22,7 @@ from .services import (
     GCSFileSystem,
     GDriveFileSystem,
     HuggingFaceFileSystem,
+    IPFSFileSystem,
     OBSFileSystem,
     OSSFileSystem,
     S3FileSystem,
@@ -36,6 +37,7 @@ from .services.dropbox import OpendalDropboxFileSystem
 from .services.gcs import OpendalGCSFileSystem
 from .services.gdrive import OpendalGDriveFileSystem
 from .services.huggingface import OpendalHuggingFaceFileSystem
+from .services.ipfs import OpendalIPFSFileSystem
 from .services.obs import OpendalOBSFileSystem
 from .services.oss import OpendalOSSFileSystem
 from .services.s3 import OpendalS3FileSystem
@@ -136,6 +138,13 @@ _BUILTIN_SERVICES = (
         (HuggingFaceFileSystem.protocol,),
         OpendalHuggingFaceFileSystem,
         HuggingFaceFileSystem,
+    ),
+    _ServiceEntry(
+        IPFSFileSystem.service,
+        OpendalIPFSFileSystem.protocol,
+        IPFSFileSystem.protocol,
+        OpendalIPFSFileSystem,
+        IPFSFileSystem,
     ),
 )
 _BUILTIN_BY_NAME = {
