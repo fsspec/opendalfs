@@ -21,6 +21,7 @@ from opendalfs import (
     HuggingFaceFileSystem,
     IPFSFileSystem,
     OBSFileSystem,
+    OpendalFileSystem,
     OSSFileSystem,
     S3FileSystem,
     ServiceFileSystem,
@@ -60,6 +61,7 @@ def test_installed_protocols_and_registry_lookup():
         assert issubclass(adapter, expected)
         assert get_filesystem_class(protocol) is adapter
 
+    assert get_filesystem_class("opendal") is OpendalFileSystem
     assert get_filesystem_class("s3") is S3FSFileSystem
     assert {
         "alluxio",
@@ -94,6 +96,30 @@ def test_installed_protocols_and_registry_lookup():
     assert get_service("ipns") is IPFSFileSystem
     with pytest.raises(ServiceNotFoundError):
         get_service("unknown-service")
+
+
+def test_generic_opendal_protocol_dispatches_by_scheme(tmp_path):
+    with pytest.raises(TypeError, match="scheme"):
+        fsspec.filesystem("opendal")
+
+    file_url = "opendal:///reports/note.txt"
+    with fsspec.open(file_url, "wb", scheme="fs", root=str(tmp_path)) as stream:
+        stream.write(b"from-fs")
+
+    fs_local, local_path = url_to_fs(file_url, scheme="fs", root=str(tmp_path))
+    assert isinstance(fs_local, OpendalFileSystem)
+    assert fs_local.unstrip_protocol(local_path) == file_url
+    assert fs_local.cat_file(local_path) == b"from-fs"
+
+    mem_url = "opendal:///reports/note.txt"
+    with fsspec.open(mem_url, "wb", scheme="memory") as stream:
+        stream.write(b"from-memory")
+    with fsspec.open(mem_url, "rb", scheme="memory") as stream:
+        assert stream.read() == b"from-memory"
+
+    fs_mem = fsspec.filesystem("opendal", scheme="memory")
+    assert fs_mem is not fs_local
+    assert fs_local.cat_file(local_path) == b"from-fs"
 
 
 def test_gdrive_root_relative_urls_and_credentials():

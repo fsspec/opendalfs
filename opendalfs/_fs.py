@@ -8,7 +8,7 @@ from asyncio import AbstractEventLoop
 from contextlib import suppress
 from dataclasses import dataclass
 from glob import has_magic
-from typing import Any, Unpack
+from typing import Any, ClassVar, Unpack
 
 from fsspec.asyn import AsyncFileSystem, sync_wrapper
 from fsspec.callbacks import DEFAULT_CALLBACK
@@ -55,6 +55,7 @@ class OpendalFileSystem(AsyncFileSystem):
     various storage backends supported by OpenDAL.
     """
 
+    protocol: ClassVar[str | tuple[str, ...]] = "opendal"
     async_impl = True
     _default_block_size: int | None = None
 
