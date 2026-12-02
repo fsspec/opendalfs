@@ -27,7 +27,10 @@ myst_heading_anchors = 3
 myst_enable_extensions = ["colon_fence"]
 
 exclude_patterns = ["_build"]
-nitpick_ignore = [("py:class", "S")]
+nitpick_ignore = [
+    ("py:class", "S"),
+    ("py:class", "opendalfs._file.OpendalAsyncBufferedFile"),
+]
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
