@@ -683,9 +683,12 @@ class OpendalFileSystem(AsyncFileSystem):
             **kwargs,
         )
 
-    async def open_async(self, path, mode="rb", **kwargs):
+    async def open_async(
+        self, path: str, mode: str = "rb", **kwargs: Any
+    ) -> OpendalAsyncBufferedFile:
+        """Open a binary file asynchronously without compression."""
         if "b" not in mode or kwargs.get("compression"):
-            raise ValueError
+            raise ValueError("open_async requires a binary mode without compression")
 
         handle, operator_path = self._resolve_operator(path)
         path = self._strip_protocol(path)

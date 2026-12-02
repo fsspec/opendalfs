@@ -31,6 +31,30 @@ jobs:
       - name: Build distributions
         run: uv build --no-sources
 
+      - name: Check distribution metadata
+        run: uvx twine check --strict dist/*
+
+      - name: Smoke-test built wheel in clean environment
+        run: |
+          uv venv --python 3.12 /tmp/smoke-venv
+          uv pip install --python /tmp/smoke-venv/bin/python dist/*.whl
+          /tmp/smoke-venv/bin/python -c '
+          import importlib.metadata
+          import fsspec
+          import opendalfs
+
+          eps = importlib.metadata.distribution("opendalfs").entry_points
+          specs = [ep.name for ep in eps if ep.group == "fsspec.specs"]
+          assert "opendal" in specs and len(specs) >= 15, specs
+          for proto in specs:
+              fsspec.get_filesystem_class(proto)
+
+          with fsspec.open("opendal:///smoke.txt", "wb", scheme="memory") as f:
+              f.write(b"ok")
+          with fsspec.open("opendal:///smoke.txt", "rb", scheme="memory") as f:
+              assert f.read() == b"ok"
+          '
+
       - name: Upload distributions
         uses: actions/upload-artifact@v4
         with:
