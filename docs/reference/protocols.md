@@ -138,8 +138,8 @@ OpenDAL's ipfs service is read-only and requires a `root` that starts with
 | Filesystem configuration | Accepted forms for the same object |
 | --- | --- |
 | Unpinned | `opendal+ipfs://bafybeig.../reports/summary.csv` or `bafybeig.../reports/summary.csv` |
-| Pinned with `root="/ipfs/bafybeig..."` | The same forms, plus the bare key `reports/summary.csv` |
-| IPNS | `opendal+ipfs://en.wikipedia-on-ipfs.org/wiki/index.html`, or `ipfs://` replaced by `ipns://` after overriding it |
+| Pinned with `root="/ipfs/bafybeig..."` | The full URL, `/ipfs/bafybeig.../reports/summary.csv`, or the bare key `reports/summary.csv` |
+| IPNS | `ipns://en.wikipedia-on-ipfs.org/wiki/index.html` after overriding `ipns` |
 
 An `ipns://` URL selects the IPNS namespace; `opendal+ipfs://` and scheme-less
 paths use the IPFS namespace. A pinned filesystem raises

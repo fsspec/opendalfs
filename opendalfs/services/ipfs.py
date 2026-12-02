@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import re
 from threading import Lock
 from typing import Any
 
@@ -10,32 +9,6 @@ from fsspec.utils import stringify_path
 from .._fs import _build_operator, _Operator
 from ..errors import BucketScopeError, UnsupportedOperationError
 from .base import ServiceFileSystem, _rename_option
-
-_NAMESPACES = ("ipfs", "ipns")
-_URL_PATTERN = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*)://(.*)")
-_ROOT_PATTERN = re.compile(r"/?(ipfs|ipns)/(.+)")
-
-
-class _IPFSPath(str):
-    """Keep the ipfs:// or ipns:// namespace that fsspec strips from a URL."""
-
-    namespace: str | None
-
-    def __new__(cls, path: str, namespace: str | None = None):
-        value = super().__new__(cls, path)
-        value.namespace = namespace
-        return value
-
-
-def _parse_root(root: str) -> tuple[str, str]:
-    """Split an OpenDAL ipfs root into its namespace and content address."""
-    match = _ROOT_PATTERN.fullmatch(stringify_path(root).strip())
-    if match is None:
-        raise ValueError(f"IPFS root must start with /ipfs/ or /ipns/, got {root!r}")
-    namespace, address = match.group(1), match.group(2).strip("/")
-    if not address:
-        raise ValueError(f"IPFS root {root!r} has no CID or IPNS name")
-    return namespace, address
 
 
 class IPFSFileSystem(ServiceFileSystem):
@@ -72,129 +45,93 @@ class IPFSFileSystem(ServiceFileSystem):
 
     @classmethod
     def _strip_protocol(cls, path):
-        if isinstance(path, _IPFSPath):
-            return path
         if isinstance(path, list):
-            return super()._strip_protocol(path)
-
+            return [cls._strip_protocol(item) for item in path]
         raw = stringify_path(path)
-        namespace = None
-        if match := _URL_PATTERN.fullmatch(raw):
-            candidate = match.group(1).lower()
-            namespace = candidate if candidate in _NAMESPACES else None
-            raw = match.group(2)
-        return _IPFSPath(raw.strip("/"), namespace)
-
-    @classmethod
-    def _parent(cls, path):
-        stripped = cls._strip_protocol(path)
-        parent = super()._parent(stripped)
-        if parent and isinstance(stripped, _IPFSPath):
-            return _IPFSPath(parent, stripped.namespace)
-        return parent
+        scheme, separator, tail = raw.partition("://")
+        if separator and scheme in ("ipfs", "opendal+ipfs", "ipns"):
+            namespace = "ipns" if scheme == "ipns" else "ipfs"
+            return f"/{namespace}/{tail}".rstrip("/")
+        return raw.rstrip("/")
 
     def _init_operator(self, *args: Any, **kwargs: Any) -> None:
+        root = kwargs.pop("root", None)
+        self._root = stringify_path(root).rstrip("/") if root is not None else ""
+        if root is not None and not (
+            self._root.startswith(("/ipfs/", "/ipns/")) and self._root.split("/")[2]
+        ):
+            raise ValueError(
+                "IPFS root must start with /ipfs/ or /ipns/ and include a content address"
+            )
         self._operator_args = args
         self._operator_kwargs = kwargs
         self._operators_lock = Lock()
-        root = kwargs.pop("root", None)
-        self._pinned_scope = _parse_root(root) if root else None
-        if self._pinned_scope is None:
-            self._operators: dict[tuple[str, str], _Operator] | None = {}
-        else:
-            namespace, address = self._pinned_scope
-            self._operators = None
-            self._handle = _build_operator(
-                self.service,
-                *args,
-                retries=self.retries,
-                root=f"/{namespace}/{address}",
-                **kwargs,
-            )
+        self._operators: dict[str, _Operator] = {}
 
-    @property
-    def _default_namespace(self) -> str:
-        protocol = self.protocol
-        if isinstance(protocol, str) and protocol in _NAMESPACES:
-            return protocol
-        return _NAMESPACES[0]
-
-    def _split_scope(self, path: str) -> tuple[str, str, str]:
-        """Split a path into its namespace, content address, and key."""
+    def _scope(self, path: str) -> tuple[str, str]:
         stripped = self._strip_protocol(path)
-        body = stripped.rstrip("/")
-        if (pinned := self._pinned_scope) is None:
-            namespace = stripped.namespace or self._default_namespace
-            address = body.partition("/")[0]
-            if not address:
-                raise UnsupportedOperationError(
-                    "IPFS operators are content-addressed; specify a CID path "
-                    f"such as `{self.protocol[0]}://bafy.../file`"
-                )
-            key = body.partition("/")[2]
-        else:
-            namespace, address = pinned
-            if stripped.namespace not in (None, namespace):
-                raise BucketScopeError(
-                    f"{stripped.namespace}:// paths are outside the configured "
-                    f"/{namespace}/{address} scope"
-                )
-            if body == address:
-                key = ""
-            elif body.startswith(f"{address}/"):
-                key = body[len(address) + 1 :]
-            elif stripped.namespace is not None:
-                raise BucketScopeError(
-                    f"{body!r} is outside the configured /{namespace}/{address} scope"
-                )
+        # Keep the namespace in the string itself: fsspec reuses listing results
+        # as plain strings during traversal and glob expansion.
+        explicit = stripped.startswith(("/ipfs/", "/ipns/"))
+        body = stripped.lstrip("/")
+        if self._root:
+            root = self._root
+            if explicit:
+                if stripped != root and not stripped.startswith(root + "/"):
+                    raise BucketScopeError(
+                        f"{stripped!r} is outside the configured {root!r} scope"
+                    )
+                key = stripped[len(root) :].lstrip("/")
             else:
                 key = body
+        else:
+            namespace = "ipfs"
+            if explicit:
+                namespace, _, body = body.partition("/")
+            address, _, key = body.partition("/")
+            if not address or stripped in ("/ipfs", "/ipns"):
+                raise UnsupportedOperationError(
+                    "IPFS operators are content-addressed; specify a CID or IPNS name"
+                )
+            root = f"/{namespace}/{address}"
         if key and stringify_path(path).endswith("/"):
             key += "/"
-        return namespace, address, key
+        return root, key
 
     def _to_operator_path(self, path: str) -> str:
-        return self._split_scope(path)[2]
+        return self._scope(path)[1]
 
     def _path_prefix(self, path: str) -> str:
-        return f"{self._split_scope(path)[1]}/"
+        return self._scope(path)[0] + "/"
 
     def _resolve_operator(self, path: str) -> tuple[_Operator, str]:
-        namespace, address, key = self._split_scope(path)
-        if self._operators is None:
-            return self._handle, key
-        scope = (namespace, address)
+        root, key = self._scope(path)
         with self._operators_lock:
-            handle = self._operators.get(scope)
-            if handle is None:
-                handle = _build_operator(
+            if root not in self._operators:
+                self._operators[root] = _build_operator(
                     self.service,
                     *self._operator_args,
                     retries=self.retries,
-                    root=f"/{namespace}/{address}",
+                    root=root,
                     **self._operator_kwargs,
                 )
-                self._operators[scope] = handle
-        return handle, key
+            return self._operators[root], key
 
     async def _glob(self, path, maxdepth=None, **kwargs):
-        if self._pinned_scope is not None:
-            # fsspec splits glob patterns before opening them, which drops the
-            # configured scope. Resolve the scope while the original path lasts.
-            _namespace, address, key = self._split_scope(path)
-            path = f"{address}/{key}" if key else address
+        root, key = self._scope(path)
         return await super(ServiceFileSystem, self)._glob(
-            path, maxdepth=maxdepth, **kwargs
+            f"{root}/{key}" if key else root, maxdepth=maxdepth, **kwargs
         )
 
     def unstrip_protocol(self, name: str) -> str:
-        namespace, address, key = self._split_scope(name)
-        path = f"{address}/{key}" if key else address
-        if namespace != self._default_namespace or isinstance(self.protocol, tuple):
-            protocol = namespace
-        else:
-            protocol = self.protocol
-        return f"{protocol}://{path}"
+        root, key = self._scope(name)
+        namespace, _, address = root.lstrip("/").partition("/")
+        protocol = (
+            self.protocol
+            if namespace == "ipfs" and isinstance(self.protocol, str)
+            else namespace
+        )
+        return f"{protocol}://{address}/{key}" if key else f"{protocol}://{address}"
 
 
 class OpendalIPFSFileSystem(IPFSFileSystem):
