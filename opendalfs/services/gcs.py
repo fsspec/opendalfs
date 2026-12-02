@@ -1,6 +1,6 @@
 from typing import Any
 
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem, _rename_option, _set_option
 
 
 class GCSFileSystem(ServiceFileSystem):
@@ -16,7 +16,7 @@ class GCSFileSystem(ServiceFileSystem):
         _rename_option(prepared, "endpoint_url", "endpoint")
         if prepared.get("token") == "anon":
             prepared.pop("token")
-            prepared.setdefault("skip_signature", "true")
+            _set_option(prepared, "skip_signature", "true", "token")
         return prepared
 
 

@@ -557,6 +557,12 @@ class OpendalFileSystem(AsyncFileSystem):
             operator, path, operator_path, offset=start, size=length
         )
 
+    async def _find(self, path, maxdepth=None, withdirs=False, detail=False, **kwargs):
+        self._resolve_operator(path)
+        return await super()._find(
+            path, maxdepth=maxdepth, withdirs=withdirs, detail=detail, **kwargs
+        )
+
     async def _get_file(
         self,
         rpath,
@@ -567,12 +573,12 @@ class OpendalFileSystem(AsyncFileSystem):
     ) -> None:
         """Download a remote file to a local path."""
         block_size = self.blocksize if block_size is None else block_size
+        handle, operator_path = self._resolve_operator(rpath)
         lpath = os.fspath(lpath)
         if os.path.isdir(lpath):
             return
 
         info = await self._info(rpath)
-        handle, operator_path = self._resolve_operator(rpath)
         callback.set_size(info["size"])
         try:
             reader = await handle.async_op.open(operator_path, "rb")
@@ -596,6 +602,7 @@ class OpendalFileSystem(AsyncFileSystem):
         """Upload a local file to a remote path."""
         block_size = self.blocksize if block_size is None else block_size
         callback = kwargs.pop("callback", DEFAULT_CALLBACK)
+        handle, operator_path = self._resolve_operator(rpath)
         lpath = os.fspath(lpath)
         if os.path.isdir(lpath):
             return
@@ -603,7 +610,6 @@ class OpendalFileSystem(AsyncFileSystem):
         if mode == "create" and await self._exists(rpath):
             raise FileExistsError(rpath)
 
-        handle, operator_path = self._resolve_operator(rpath)
         callback.set_size(os.path.getsize(lpath))
         try:
             if not _can_multi_write(handle.async_op):

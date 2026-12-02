@@ -1,6 +1,6 @@
 from typing import Any
 
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem, _rename_option, _set_option
 
 
 class OBSFileSystem(ServiceFileSystem):
@@ -22,7 +22,7 @@ class OBSFileSystem(ServiceFileSystem):
         ):
             _rename_option(prepared, alias, name)
         if prepared.pop("anon", False):
-            prepared.setdefault("skip_signature", "true")
+            _set_option(prepared, "skip_signature", "true", "anon")
         return prepared
 
 

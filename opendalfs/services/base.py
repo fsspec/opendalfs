@@ -156,3 +156,9 @@ def _rename_option(options: dict[str, Any], alias: str, name: str) -> None:
     if name in options and options[name] != value:
         raise ValueError(f"Conflicting values for {alias!r} and {name!r}")
     options[name] = value
+
+
+def _set_option(options: dict[str, Any], name: str, value: Any, alias: str) -> None:
+    if name in options and options[name] != value:
+        raise ValueError(f"Conflicting values for {alias!r} and {name!r}")
+    options[name] = value

@@ -1,5 +1,6 @@
 """Protocol registration, opt-in overrides, and bucket/container routing tests."""
 
+import pickle
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -557,3 +558,79 @@ async def test_unpinned_async_open(cloud_service):
     ]:
         async with await fs.open_async(f"{proto}://{scope}/key") as file:
             assert await file.read() == data
+
+
+def test_dynamic_registered_services_pickle_roundtrip(tmp_path):
+    fs_cls = register_service("fs")
+    fs = fs_cls(root=str(tmp_path))
+    fs.pipe_file("hello.txt", b"pickled")
+
+    restored = pickle.loads(pickle.dumps(fs))  # noqa: S301
+    assert isinstance(restored, fs_cls)
+    assert restored.cat_file("hello.txt") == b"pickled"
+
+    alias_cls = register_service("s3", protocol="pickled-s3")
+    alias = alias_cls(bucket="home", region="us-east-1")
+    restored_alias = pickle.loads(pickle.dumps(alias))  # noqa: S301
+    assert isinstance(restored_alias, S3FileSystem)
+    assert restored_alias.unstrip_protocol("k") == "pickled-s3://home/k"
+
+
+def test_overlapping_overrides_restore_out_of_order():
+    original = get_filesystem_class("s3")
+    outer = override_protocols()
+    inner = override_protocols("s3")
+    try:
+        outer.restore()
+        assert get_filesystem_class("s3") is S3FileSystem
+        inner.restore()
+        assert get_filesystem_class("s3") is original
+    finally:
+        inner.restore()
+        outer.restore()
+
+
+def test_pinned_scope_enforced_in_find_get_and_put(tmp_path):
+    fs = S3FileSystem(bucket="home", region="us-east-1")
+    with pytest.raises(BucketScopeError, match="other"):
+        fs.find("s3://other/k")
+    with pytest.raises(BucketScopeError, match="other"):
+        fs.get_file("s3://other/k", str(tmp_path))
+    with pytest.raises(BucketScopeError, match="other"):
+        fs.put_file(str(tmp_path), "s3://other/k")
+
+
+def test_boolean_alias_and_client_kwargs_conflicts():
+    with pytest.raises(ValueError, match="Conflicting values"):
+        S3FileSystem(anon=True, skip_signature="false")
+    with pytest.raises(ValueError, match="Conflicting values"):
+        S3FileSystem(requester_pays=True, enable_request_payer="false")
+    with pytest.raises(ValueError, match="Conflicting values"):
+        GCSFileSystem(token="anon", skip_signature="false")
+    with pytest.raises(ValueError, match="Conflicting values"):
+        AzBlobFileSystem(anon=True, skip_signature="false")
+    with pytest.raises(ValueError, match="mapping with string keys"):
+        S3FileSystem(client_kwargs=[])
+    with pytest.raises(ValueError, match="mapping with string keys"):
+        S3FileSystem(client_kwargs={1: "bad"})
+
+
+def test_huggingface_slash_revision_and_ipfs_custom_protocol():
+    pinned_hf = HuggingFaceFileSystem(repo_id="org/repo", revision="branch/with/slash")
+    url = pinned_hf.unstrip_protocol("file.txt")
+    assert url == "hf://org/repo@branch%2Fwith%2Fslash/file.txt"
+    assert pinned_hf.unstrip_protocol(url) == url
+
+    pr_fs, pr_path = url_to_fs("opendal+huggingface://org/repo@refs/pr/42/README.md")
+    assert pr_fs.unstrip_protocol(pr_path) == (
+        "opendal+huggingface://org/repo@refs/pr/42/README.md"
+    )
+
+    register_service("ipfs", protocol="custom-ipfs")
+    cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
+    fs, path = url_to_fs(f"custom-ipfs://{cid}/file", endpoint="https://ipfs.io")
+    assert fs.unstrip_protocol(path) == f"custom-ipfs://{cid}/file"
+
+    pinned_ipfs = IPFSFileSystem(root=f"/ipfs/{cid}", endpoint="https://ipfs.io")
+    with pytest.raises(BucketScopeError):
+        pinned_ipfs.unstrip_protocol("ipns://")

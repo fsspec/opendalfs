@@ -1,6 +1,6 @@
 from typing import Any
 
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem, _rename_option, _set_option
 
 
 class AzBlobFileSystem(ServiceFileSystem):
@@ -15,7 +15,7 @@ class AzBlobFileSystem(ServiceFileSystem):
         prepared = super().prepare_options(options)
         _rename_option(prepared, "endpoint_url", "endpoint")
         if prepared.pop("anon", False):
-            prepared.setdefault("skip_signature", "true")
+            _set_option(prepared, "skip_signature", "true", "anon")
         return prepared
 
 
