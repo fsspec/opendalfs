@@ -67,7 +67,7 @@ installed `opendal+` protocols and native overrides.
 | S3 | `client_kwargs` | Accepts `endpoint_url` and `region_name`, mapped to `endpoint` and `region`. Other keys raise `ValueError`. |
 | S3, Azure Blob, OSS, OBS, TOS | `anon=True` | Defaults `skip_signature` to `"true"` |
 | S3 | `requester_pays=True` | Defaults `enable_request_payer` to `"true"` |
-| S3, OSS, WebDAV, COS, OBS, TOS, Dropbox, Hugging Face | `default_block_size` | `block_size` |
+| Google Drive, S3, OSS, WebDAV, COS, OBS, TOS, Dropbox, Hugging Face | `default_block_size` | `block_size` |
 | GCS | `token="anon"` | Defaults `skip_signature` to `"true"` |
 | OSS | `key`, `secret`, `token` | `access_key_id`, `access_key_secret`, `security_token`, respectively |
 | WebDAV | `base_url` | `endpoint` |
@@ -87,3 +87,10 @@ The Dropbox adapter accepts a short-lived `access_token`, or a
 token automatically. Set at most one of `access_token` and `refresh_token`.
 A `client` object from the `dropbox` package raises `ValueError` because
 OpenDAL talks to the Dropbox HTTP API directly.
+
+For Google Drive, pass an OAuth `access_token`, or a `refresh_token` with
+`client_id` and `client_secret`. `root` is a folder **path** in My Drive, not a
+folder or shared-drive ID. The `gdrive-fsspec` authentication flows (`token`,
+`creds`, `auth_kwargs`, `access`) and scope selectors (`drive`, `root_file_id`,
+`spaces`) are not supported by this adapter. Use `opendal+gdrive:///Reports/file`
+for a path relative to `root`.

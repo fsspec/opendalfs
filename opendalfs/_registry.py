@@ -19,6 +19,7 @@ from .services import (
     COSFileSystem,
     DropboxFileSystem,
     GCSFileSystem,
+    GDriveFileSystem,
     HuggingFaceFileSystem,
     OBSFileSystem,
     OSSFileSystem,
@@ -31,6 +32,7 @@ from .services.azblob import OpendalAzBlobFileSystem
 from .services.cos import OpendalCOSFileSystem
 from .services.dropbox import OpendalDropboxFileSystem
 from .services.gcs import OpendalGCSFileSystem
+from .services.gdrive import OpendalGDriveFileSystem
 from .services.huggingface import OpendalHuggingFaceFileSystem
 from .services.obs import OpendalOBSFileSystem
 from .services.oss import OpendalOSSFileSystem
@@ -55,6 +57,13 @@ _BUILTIN_SERVICES = (
         S3FileSystem.protocol,
         OpendalS3FileSystem,
         S3FileSystem,
+    ),
+    _ServiceEntry(
+        GDriveFileSystem.service,
+        OpendalGDriveFileSystem.protocol,
+        (GDriveFileSystem.protocol,),
+        OpendalGDriveFileSystem,
+        GDriveFileSystem,
     ),
     _ServiceEntry(
         GCSFileSystem.service,

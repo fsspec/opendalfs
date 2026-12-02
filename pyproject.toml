@@ -38,6 +38,7 @@ Changelog = "https://github.com/fsspec/opendalfs/releases"
 
 [project.entry-points."fsspec.specs"]
 "opendal+s3" = "opendalfs.services.s3:OpendalS3FileSystem"
+"opendal+gdrive" = "opendalfs.services.gdrive:OpendalGDriveFileSystem"
 "opendal+gcs" = "opendalfs.services.gcs:OpendalGCSFileSystem"
 "opendal+azblob" = "opendalfs.services.azblob:OpendalAzBlobFileSystem"
 "opendal+oss" = "opendalfs.services.oss:OpendalOSSFileSystem"

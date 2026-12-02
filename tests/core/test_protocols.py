@@ -12,6 +12,7 @@ from opendalfs import (
     COSFileSystem,
     DropboxFileSystem,
     GCSFileSystem,
+    GDriveFileSystem,
     HuggingFaceFileSystem,
     OBSFileSystem,
     OSSFileSystem,
@@ -34,6 +35,7 @@ from opendalfs.errors import (
 def test_installed_protocols_and_registry_lookup():
     for protocol, expected in (
         ("opendal+s3", S3FileSystem),
+        ("opendal+gdrive", GDriveFileSystem),
         ("opendal+gcs", GCSFileSystem),
         ("opendal+azblob", AzBlobFileSystem),
         ("opendal+oss", OSSFileSystem),
@@ -54,6 +56,7 @@ def test_installed_protocols_and_registry_lookup():
         "cos",
         "dropbox",
         "gcs",
+        "gdrive",
         "huggingface",
         "obs",
         "oss",
@@ -75,6 +78,24 @@ def test_installed_protocols_and_registry_lookup():
     assert get_service("huggingface") is HuggingFaceFileSystem
     with pytest.raises(ServiceNotFoundError):
         get_service("unknown-service")
+
+
+def test_gdrive_root_relative_urls_and_credentials():
+    url = "gdrive:///Reports/summary.csv"
+    with override_protocols("gdrive"):
+        fs, path = url_to_fs(
+            url, access_token="example", root="/team", default_block_size=4096
+        )
+        assert isinstance(fs, GDriveFileSystem)
+        assert path == "/Reports/summary.csv"
+        assert fs.unstrip_protocol(path) == url
+        with fs.open(path, size=0) as stream:
+            assert stream.blocksize == 4096
+
+    with pytest.raises(ValueError, match="root_file_id"):
+        GDriveFileSystem(root_file_id="folder-id", access_token="example")
+    with pytest.raises(ValueError, match="access_token"):
+        GDriveFileSystem(token="browser")
 
 
 def test_oss_override_and_scope_routing():
