@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from threading import Lock
 from typing import Any
+from urllib.parse import quote, unquote
 
 from fsspec.utils import stringify_path
 
@@ -53,15 +54,21 @@ def _parse_repo_path(
         return None
 
     owner = rest[0]
-    repo_part, _, revision = rest[1].partition("@")
+    repo_part, sep, raw_revision = rest[1].partition("@")
     if not repo_part:
         return None
 
     repo_id = f"{owner}/{repo_part}"
-    key = "/".join(rest[2:])
-    scope_prefix = (
-        f"{prefix_part}/{owner}/{rest[1]}" if prefix_part else f"{owner}/{rest[1]}"
-    )
+    if sep and raw_revision == "refs" and len(rest) >= 4:
+        revision = unquote(f"refs/{rest[2]}/{rest[3]}")
+        scope_tail = f"{owner}/{rest[1]}/{rest[2]}/{rest[3]}"
+        key = "/".join(rest[4:])
+    else:
+        revision = unquote(raw_revision) if sep else ""
+        scope_tail = f"{owner}/{rest[1]}"
+        key = "/".join(rest[2:])
+
+    scope_prefix = f"{prefix_part}/{scope_tail}" if prefix_part else scope_tail
     return repo_type, repo_id, revision or None, key, scope_prefix
 
 
@@ -132,7 +139,8 @@ class HuggingFaceFileSystem(ServiceFileSystem):
     @staticmethod
     def _default_pinned_prefix(pinned: tuple[str, str, str | None]) -> str:
         repo_type, repo_id, revision = pinned
-        repo_part = f"{repo_id}@{revision}" if revision else repo_id
+        encoded_rev = quote(revision, safe="") if revision else None
+        repo_part = f"{repo_id}@{encoded_rev}" if encoded_rev else repo_id
         if type_prefix := _TYPE_PREFIXES.get(repo_type):
             return f"{type_prefix}/{repo_part}"
         return repo_part

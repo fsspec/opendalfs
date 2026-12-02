@@ -49,9 +49,10 @@ class IPFSFileSystem(ServiceFileSystem):
             return [cls._strip_protocol(item) for item in path]
         raw = stringify_path(path)
         scheme, separator, tail = raw.partition("://")
-        if separator and scheme in ("ipfs", "opendal+ipfs", "ipns"):
+        protocols = (cls.protocol,) if isinstance(cls.protocol, str) else cls.protocol
+        if separator and scheme in {"ipfs", "opendal+ipfs", "ipns", *protocols}:
             namespace = "ipns" if scheme == "ipns" else "ipfs"
-            return f"/{namespace}/{tail}".rstrip("/")
+            return f"/{namespace}/{tail.lstrip('/')}".rstrip("/")
         return raw.rstrip("/")
 
     def _init_operator(self, *args: Any, **kwargs: Any) -> None:
@@ -72,7 +73,10 @@ class IPFSFileSystem(ServiceFileSystem):
         stripped = self._strip_protocol(path)
         # Keep the namespace in the string itself: fsspec reuses listing results
         # as plain strings during traversal and glob expansion.
-        explicit = stripped.startswith(("/ipfs/", "/ipns/"))
+        explicit = stripped in ("/ipfs", "/ipns") or stripped.startswith((
+            "/ipfs/",
+            "/ipns/",
+        ))
         body = stripped.lstrip("/")
         if self._root:
             root = self._root

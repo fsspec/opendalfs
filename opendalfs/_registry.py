@@ -3,8 +3,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
+from threading import Lock
 from types import TracebackType
-from typing import Self, cast, overload
+from typing import Any, Self, cast, overload
 
 from fsspec.registry import (
     _registry,
@@ -194,6 +195,29 @@ def get_service(name: str) -> type[ServiceFileSystem]:
     raise ServiceNotFoundError(f"Unknown OpenDAL service or protocol: {name!r}")
 
 
+def _reconstruct_dynamic_service(
+    service: str, protocol: str, args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> ServiceFileSystem:
+    return _register(service, protocol=protocol)(*args, **kwargs)
+
+
+def _reconstruct_protocol_alias(
+    adapter: type[ServiceFileSystem],
+    protocol: str,
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+) -> ServiceFileSystem:
+    return _register(adapter, protocol=protocol)(*args, **kwargs)
+
+
+def _reduce_dynamic_service(self: ServiceFileSystem):
+    protocol = self.protocol if isinstance(self.protocol, str) else self.protocol[0]
+    return (
+        _reconstruct_dynamic_service,
+        (self.service, protocol, self.storage_args, self.storage_options),
+    )
+
+
 @cache
 def _backend_adapter(service: str) -> type[ServiceFileSystem]:
     return type(
@@ -203,6 +227,7 @@ def _backend_adapter(service: str) -> type[ServiceFileSystem]:
             "service": service,
             "protocol": f"opendal+{service}",
             "authority_option": _AUTHORITY_OPTIONS.get(service),
+            "__reduce__": _reduce_dynamic_service,
         },
     )
 
@@ -211,7 +236,17 @@ def _backend_adapter(service: str) -> type[ServiceFileSystem]:
 def _protocol_adapter(
     adapter: type[ServiceFileSystem], protocol: str
 ) -> type[ServiceFileSystem]:
-    return type(adapter.__name__, (adapter,), {"protocol": protocol})
+    def _reduce_alias(self: ServiceFileSystem):
+        return (
+            _reconstruct_protocol_alias,
+            (adapter, protocol, self.storage_args, self.storage_options),
+        )
+
+    return type(
+        adapter.__name__,
+        (adapter,),
+        {"protocol": protocol, "__reduce__": _reduce_alias},
+    )
 
 
 def _register(
@@ -293,22 +328,49 @@ def register_service[S: ServiceFileSystem](
     return _register(service, protocol=protocol, clobber=clobber)
 
 
+_OVERRIDE_LOCK = Lock()
+_OVERRIDE_BASELINES: dict[str, Any] = {}
+_OVERRIDE_STACKS: dict[str, list[tuple[ProtocolOverride, type[ServiceFileSystem]]]] = {}
+
+
 class ProtocolOverride:
     """Restore fsspec's loaded implementations after a protocol override."""
 
     def __init__(self, implementations: dict[str, type[ServiceFileSystem]]) -> None:
-        self._previous = {name: _registry.get(name) for name in implementations}
-        for name, adapter in implementations.items():
-            register_implementation(name, adapter, clobber=True)
+        self._names = list(implementations)
+        self._restored = False
+        with _OVERRIDE_LOCK:
+            for name, adapter in implementations.items():
+                stack = _OVERRIDE_STACKS.get(name)
+                if stack is None:
+                    _OVERRIDE_BASELINES[name] = _registry.get(name)
+                    stack = []
+                    _OVERRIDE_STACKS[name] = stack
+                stack.append((self, adapter))
+                register_implementation(name, adapter, clobber=True)
 
     def restore(self) -> None:
         """Restore the implementations that were active before this override."""
-        for name, adapter in self._previous.items():
-            if adapter is None:
-                _registry.pop(name, None)
-            else:
-                _registry[name] = adapter
-        self._previous.clear()
+        with _OVERRIDE_LOCK:
+            if self._restored:
+                return
+            self._restored = True
+            for name in self._names:
+                stack = _OVERRIDE_STACKS.get(name)
+                if stack is None:
+                    continue
+                remaining = [entry for entry in stack if entry[0] is not self]
+                if remaining:
+                    _OVERRIDE_STACKS[name] = remaining
+                    _registry[name] = remaining[-1][1]
+                else:
+                    _OVERRIDE_STACKS.pop(name, None)
+                    baseline = _OVERRIDE_BASELINES.pop(name, None)
+                    if baseline is None:
+                        _registry.pop(name, None)
+                    else:
+                        _registry[name] = baseline
+            self._names.clear()
 
     def __enter__(self) -> Self:
         return self

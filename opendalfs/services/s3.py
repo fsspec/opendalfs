@@ -1,6 +1,7 @@
+from collections.abc import Mapping
 from typing import Any
 
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem, _rename_option, _set_option
 
 
 class S3FileSystem(ServiceFileSystem):
@@ -22,7 +23,15 @@ class S3FileSystem(ServiceFileSystem):
         ):
             _rename_option(prepared, alias, name)
 
-        client_kwargs = prepared.pop("client_kwargs", None) or {}
+        raw_client_kwargs = prepared.pop("client_kwargs", None)
+        if raw_client_kwargs is None:
+            client_kwargs: Mapping[str, Any] = {}
+        elif isinstance(raw_client_kwargs, Mapping) and all(
+            isinstance(key, str) for key in raw_client_kwargs
+        ):
+            client_kwargs = raw_client_kwargs
+        else:
+            raise ValueError("client_kwargs must be a mapping with string keys")
         for alias, name in (("endpoint_url", "endpoint"), ("region_name", "region")):
             if alias in client_kwargs:
                 value = client_kwargs[alias]
@@ -38,9 +47,9 @@ class S3FileSystem(ServiceFileSystem):
             )
 
         if prepared.pop("anon", False):
-            prepared.setdefault("skip_signature", "true")
+            _set_option(prepared, "skip_signature", "true", "anon")
         if prepared.pop("requester_pays", False):
-            prepared.setdefault("enable_request_payer", "true")
+            _set_option(prepared, "enable_request_payer", "true", "requester_pays")
         return prepared
 
 
