@@ -13,11 +13,7 @@ class SwiftFileSystem(ServiceFileSystem):
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        for alias, name in (
-            ("endpoint_url", "endpoint"),
-            ("default_block_size", "block_size"),
-        ):
-            _rename_option(prepared, alias, name)
+        _rename_option(prepared, "endpoint_url", "endpoint")
         return prepared
 
 

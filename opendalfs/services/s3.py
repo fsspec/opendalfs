@@ -19,7 +19,6 @@ class S3FileSystem(ServiceFileSystem):
             ("secret", "secret_access_key"),
             ("token", "session_token"),
             ("endpoint_url", "endpoint"),
-            ("default_block_size", "block_size"),
         ):
             _rename_option(prepared, alias, name)
 

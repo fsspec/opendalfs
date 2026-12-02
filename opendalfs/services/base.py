@@ -36,7 +36,22 @@ class ServiceFileSystem(OpendalFileSystem):
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         """Prepare filesystem options before constructing OpenDAL operators."""
-        return dict(options)
+        prepared = dict(options)
+        _rename_option(prepared, "default_block_size", "block_size")
+        return prepared
+
+    @classmethod
+    def _accepted_schemes(cls) -> set[str]:
+        schemes = {cls.service, f"opendal+{cls.service}"}
+        for base in cls.__mro__:
+            if base is ServiceFileSystem:
+                break
+            proto = getattr(base, "protocol", None)
+            if isinstance(proto, str):
+                schemes.add(proto)
+            elif isinstance(proto, tuple):
+                schemes.update(proto)
+        return schemes
 
     def _init_operator(self, *args: Any, **kwargs: Any) -> None:
         option = self.authority_option
@@ -62,7 +77,12 @@ class ServiceFileSystem(OpendalFileSystem):
             stripped = super()._strip_protocol(path).lstrip("/")
             return f"/{stripped}" if stripped else ""
 
-        if prefix := re.match(r"[A-Za-z][A-Za-z0-9+.-]*://", path):
+        if prefix := re.match(r"([A-Za-z][A-Za-z0-9+.-]*)://", path):
+            scheme = prefix.group(1).lower()
+            if scheme not in cls._accepted_schemes():
+                raise BucketScopeError(
+                    f"URL scheme {scheme!r} does not match {cls.__name__}"
+                )
             stripped = path[prefix.end() :]
             authority = stripped.partition("/")[0]
             return _AuthorityPath(stripped.strip("/"), authority)

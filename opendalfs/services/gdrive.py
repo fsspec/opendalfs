@@ -1,6 +1,6 @@
 from typing import Any
 
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem
 
 
 class GDriveFileSystem(ServiceFileSystem):
@@ -12,7 +12,6 @@ class GDriveFileSystem(ServiceFileSystem):
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        _rename_option(prepared, "default_block_size", "block_size")
         for option in ("root_file_id", "drive", "drive_id", "spaces"):
             if prepared.pop(option, None) is not None:
                 raise ValueError(

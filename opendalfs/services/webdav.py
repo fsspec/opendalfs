@@ -15,7 +15,6 @@ class WebDAVFileSystem(ServiceFileSystem):
         for alias, name in (
             ("base_url", "endpoint"),
             ("endpoint_url", "endpoint"),
-            ("default_block_size", "block_size"),
         ):
             _rename_option(prepared, alias, name)
 

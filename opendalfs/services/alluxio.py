@@ -1,6 +1,6 @@
 from typing import Any
 
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem
 
 
 class AlluxioFileSystem(ServiceFileSystem):
@@ -12,7 +12,6 @@ class AlluxioFileSystem(ServiceFileSystem):
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        _rename_option(prepared, "default_block_size", "block_size")
         for option in (
             "worker_hosts",
             "worker_http_port",

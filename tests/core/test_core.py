@@ -178,8 +178,47 @@ def test_mv_rejects_moving_directory_into_descendant(any_fs):
 
     with pytest.raises(ValueError, match="descendant"):
         any_fs.mv("src", "src/nested", recursive=True)
+    with pytest.raises(ValueError, match="maxdepth"):
+        any_fs.mv("src", "dst", recursive=True, maxdepth=1)
 
+    any_fs.mv("src", "src/", recursive=True)
+    any_fs.mv(["src/sub/file"], ["src/sub/file"])
     assert any_fs.cat_file("src/sub/file") == b"data"
+
+
+def test_recursive_get_with_empty_directory_and_implicit_rm(any_fs, tmp_path):
+    any_fs.mkdir("tree/empty")
+    any_fs.pipe_file("tree/file.txt", b"hello")
+
+    dest = tmp_path / "downloaded"
+    any_fs.get("tree", str(dest), recursive=True)
+    assert (dest / "empty").is_dir()
+    assert (dest / "file.txt").read_bytes() == b"hello"
+
+    any_fs.pipe_file("implicit/sub/file.txt", b"bye")
+    any_fs.rm("implicit/", recursive=True)
+    assert not any_fs.exists("implicit/sub/file.txt")
+
+    with pytest.raises(FileNotFoundError):
+        any_fs.rm("never-existed/", recursive=True)
+    with pytest.raises(FileNotFoundError):
+        any_fs.cp_file("never-existed/", "copied-ghost")
+    assert not any_fs.exists("copied-ghost")
+
+
+def test_put_file_create_mode_and_ls_trailing_slash_cache(any_fs, tmp_path):
+    any_fs.pipe_file("parent/target.txt", b"original")
+    any_fs.ls("parent")
+
+    local = tmp_path / "upload.txt"
+    local.write_bytes(b"replacement")
+    with pytest.raises(FileExistsError):
+        any_fs.put_file(str(local), "parent/target.txt", mode="create")
+    assert any_fs.cat_file("parent/target.txt") == b"original"
+
+    any_fs.ls("parent/target.txt")
+    with pytest.raises(FileNotFoundError):
+        any_fs.ls("parent/target.txt/")
 
 
 @pytest.mark.asyncio
