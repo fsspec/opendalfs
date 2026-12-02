@@ -22,8 +22,11 @@ from .services import (
     DropboxFileSystem,
     GCSFileSystem,
     GDriveFileSystem,
+    HTTPFileSystem,
     HuggingFaceFileSystem,
     IPFSFileSystem,
+    LocalFileSystem,
+    MemoryFileSystem,
     OBSFileSystem,
     OSSFileSystem,
     S3FileSystem,
@@ -36,10 +39,13 @@ from .services.alluxio import OpendalAlluxioFileSystem
 from .services.azblob import OpendalAzBlobFileSystem
 from .services.cos import OpendalCOSFileSystem
 from .services.dropbox import OpendalDropboxFileSystem
+from .services.fs import OpendalLocalFileSystem
 from .services.gcs import OpendalGCSFileSystem
 from .services.gdrive import OpendalGDriveFileSystem
+from .services.http import OpendalHTTPFileSystem, OpendalHTTPSFileSystem
 from .services.huggingface import OpendalHuggingFaceFileSystem
 from .services.ipfs import OpendalIPFSFileSystem
+from .services.memory import OpendalMemoryFileSystem
 from .services.obs import OpendalOBSFileSystem
 from .services.oss import OpendalOSSFileSystem
 from .services.s3 import OpendalS3FileSystem
@@ -55,6 +61,8 @@ class _ServiceEntry:
     native_protocols: tuple[str, ...]
     adapter: type[ServiceFileSystem]
     native_adapter: type[ServiceFileSystem] | None
+    default_override: bool = True
+    extra_protocols: tuple[tuple[str, type[ServiceFileSystem]], ...] = ()
 
 
 _BUILTIN_SERVICES = (
@@ -156,11 +164,45 @@ _BUILTIN_SERVICES = (
         OpendalIPFSFileSystem,
         IPFSFileSystem,
     ),
+    _ServiceEntry(
+        HTTPFileSystem.service,
+        OpendalHTTPFileSystem.protocol,
+        HTTPFileSystem.protocol,
+        OpendalHTTPFileSystem,
+        HTTPFileSystem,
+        extra_protocols=((OpendalHTTPSFileSystem.protocol, OpendalHTTPSFileSystem),),
+    ),
+    _ServiceEntry(
+        LocalFileSystem.service,
+        OpendalLocalFileSystem.protocol,
+        (LocalFileSystem.protocol,),
+        OpendalLocalFileSystem,
+        LocalFileSystem,
+        default_override=False,
+    ),
+    _ServiceEntry(
+        MemoryFileSystem.service,
+        OpendalMemoryFileSystem.protocol,
+        (MemoryFileSystem.protocol,),
+        OpendalMemoryFileSystem,
+        MemoryFileSystem,
+        default_override=False,
+    ),
 )
+_BUILTIN_EXTRA_ADAPTERS = {
+    protocol: adapter
+    for entry in _BUILTIN_SERVICES
+    for protocol, adapter in entry.extra_protocols
+}
 _BUILTIN_BY_NAME = {
     name: entry
     for entry in _BUILTIN_SERVICES
-    for name in (entry.service, entry.protocol, *entry.native_protocols)
+    for name in (
+        entry.service,
+        entry.protocol,
+        *(protocol for protocol, _ in entry.extra_protocols),
+        *entry.native_protocols,
+    )
 }
 _REGISTERED: dict[str, type[ServiceFileSystem]] = {}
 
@@ -183,6 +225,8 @@ def get_service(name: str) -> type[ServiceFileSystem]:
     """Look up a built-in or registered service adapter by service name or protocol."""
     if name in _REGISTERED:
         return _REGISTERED[name]
+    if extra := _BUILTIN_EXTRA_ADAPTERS.get(name):
+        return extra
     if entry := _BUILTIN_BY_NAME.get(name):
         if name == entry.protocol:
             return entry.adapter
@@ -392,7 +436,10 @@ class ProtocolOverride:
 def override_protocols(*protocols: str) -> ProtocolOverride:
     """Opt in to using OpenDAL for one or more built-in native protocols."""
     implementations = {}
-    for name in protocols or tuple(entry.service for entry in _BUILTIN_SERVICES):
+    selected = protocols or tuple(
+        entry.service for entry in _BUILTIN_SERVICES if entry.default_override
+    )
+    for name in selected:
         entry = _BUILTIN_BY_NAME.get(name)
         if entry is None or entry.native_adapter is None:
             raise ServiceNotFoundError(f"No native adapter for {name!r}")

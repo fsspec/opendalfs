@@ -19,8 +19,10 @@ from opendalfs import (
     DropboxFileSystem,
     GCSFileSystem,
     GDriveFileSystem,
+    HTTPFileSystem,
     HuggingFaceFileSystem,
     IPFSFileSystem,
+    LocalFileSystem,
     OBSFileSystem,
     OpendalFileSystem,
     OSSFileSystem,
@@ -34,6 +36,7 @@ from opendalfs import (
     override_protocols,
     register_service,
 )
+from opendalfs import MemoryFileSystem as OpendalMemoryFileSystem
 from opendalfs.errors import (
     BucketScopeError,
     ServiceNotFoundError,
@@ -45,9 +48,13 @@ def test_installed_protocols_and_registry_lookup():
     for protocol, expected in (
         ("opendal+alluxio", AlluxioFileSystem),
         ("opendal+s3", S3FileSystem),
+        ("opendal+fs", LocalFileSystem),
         ("opendal+gdrive", GDriveFileSystem),
         ("opendal+gcs", GCSFileSystem),
         ("opendal+azblob", AzBlobFileSystem),
+        ("opendal+http", HTTPFileSystem),
+        ("opendal+https", HTTPFileSystem),
+        ("opendal+memory", OpendalMemoryFileSystem),
         ("opendal+oss", OSSFileSystem),
         ("opendal+webdav", WebDAVFileSystem),
         ("opendal+cos", COSFileSystem),
@@ -69,10 +76,13 @@ def test_installed_protocols_and_registry_lookup():
         "azblob",
         "cos",
         "dropbox",
+        "fs",
         "gcs",
         "gdrive",
+        "http",
         "huggingface",
         "ipfs",
+        "memory",
         "obs",
         "oss",
         "s3",
@@ -83,6 +93,12 @@ def test_installed_protocols_and_registry_lookup():
     assert get_service("s3") is S3FileSystem
     assert get_service("gs") is GCSFileSystem
     assert get_service("abfs") is AzBlobFileSystem
+    assert get_service("azure") is AzBlobFileSystem
+    assert get_service("fs") is LocalFileSystem
+    assert get_service("file") is LocalFileSystem
+    assert get_service("memory") is OpendalMemoryFileSystem
+    assert get_service("http") is HTTPFileSystem
+    assert get_service("https") is HTTPFileSystem
     assert get_service("oss") is OSSFileSystem
     assert get_service("webdav") is WebDAVFileSystem
     assert get_service("cos") is COSFileSystem
@@ -575,6 +591,11 @@ def test_dynamic_registered_services_pickle_roundtrip(tmp_path):
     assert isinstance(restored_alias, S3FileSystem)
     assert restored_alias.unstrip_protocol("k") == "pickled-s3://home/k"
 
+    dynamic_cls = register_service("dashmap")
+    dynamic = dynamic_cls()
+    restored_dynamic = pickle.loads(pickle.dumps(dynamic))  # noqa: S301
+    assert isinstance(restored_dynamic, dynamic_cls)
+
 
 def test_overlapping_overrides_restore_out_of_order():
     original = get_filesystem_class("s3")
@@ -655,3 +676,108 @@ def test_routed_operator_access_foreign_schemes_and_shared_block_size():
 
     with override_protocols("s3"), pytest.raises(ValueError, match="active override"):
         register_service("memory", protocol="s3", clobber=True)
+
+
+def test_builtin_local_memory_and_http_services(tmp_path):
+    # Bare override_protocols() leaves local file:// and memory:// untouched.
+    orig_file = get_filesystem_class("file")
+    orig_memory = get_filesystem_class("memory")
+    with override_protocols():
+        assert get_filesystem_class("file") is orig_file
+        assert get_filesystem_class("memory") is orig_memory
+        assert get_filesystem_class("http") is HTTPFileSystem
+        assert get_filesystem_class("https") is HTTPFileSystem
+        assert get_filesystem_class("azure") is AzBlobFileSystem
+
+    # Built-in opendal+fs and explicit file:// override.
+    sample = tmp_path / "sample.txt"
+    sample.write_bytes(b"from-disk")
+    with fsspec.open(f"opendal+fs://{sample}", "rb") as stream:
+        assert stream.read() == b"from-disk"
+    jailed = LocalFileSystem(root=str(tmp_path), skip_instance_cache=True)
+    assert jailed.cat_file("sample.txt") == b"from-disk"
+    with override_protocols("file"):
+        assert get_filesystem_class("file") is LocalFileSystem
+    assert get_filesystem_class("file") is orig_file
+
+    # Built-in opendal+memory and explicit memory:// override.
+    mem = fsspec.filesystem("opendal+memory", skip_instance_cache=True)
+    mem.pipe_file("/hello.txt", b"in-ram")
+    assert mem.cat_file("/hello.txt") == b"in-ram"
+    with override_protocols("memory"):
+        assert get_filesystem_class("memory") is OpendalMemoryFileSystem
+    assert get_filesystem_class("memory") is orig_memory
+
+    # Built-in HTTP/HTTPS against a live local HTTP server.
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "data.bin").write_bytes(b"0123456789abcdefghij")
+
+    class RangeHandler(SimpleHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            pass
+
+        def do_GET(self) -> None:
+            range_header = self.headers.get("Range")
+            if not range_header or not range_header.startswith("bytes="):
+                super().do_GET()
+                return
+            file_path = self.translate_path(self.path)
+            with open(file_path, "rb") as target:
+                payload = target.read()
+            start_s, _, end_s = range_header[6:].partition("-")
+            lo = int(start_s)
+            hi = int(end_s) if end_s else len(payload) - 1
+            chunk = payload[lo : hi + 1]
+            self.send_response(206)
+            self.send_header("Content-Length", str(len(chunk)))
+            self.send_header("Content-Range", f"bytes {lo}-{hi}/{len(payload)}")
+            self.end_headers()
+            self.wfile.write(chunk)
+
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0), partial(RangeHandler, directory=str(tmp_path))
+    )
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+
+        # Unpinned dynamic origin routing
+        http_fs = HTTPFileSystem(skip_instance_cache=True)
+        url = f"{base}/sub/data.bin"
+        assert http_fs.cat_file(url) == b"0123456789abcdefghij"
+        assert http_fs.cat_file(url, start=5, end=10) == b"56789"
+        assert http_fs.info(url)["name"] == url
+        with pytest.raises(FileNotFoundError):
+            http_fs.cat_file(f"{base}/missing.bin")
+        with pytest.raises(UnsupportedOperationError):
+            http_fs.cat_file("sub/data.bin")
+        with pytest.raises(BucketScopeError, match="s3"):
+            http_fs.cat_file("s3://bucket/key")
+
+        with fsspec.open(f"opendal+http://127.0.0.1:{port}/sub/data.bin", "rb") as f:
+            assert f.read() == b"0123456789abcdefghij"
+
+        restored = pickle.loads(pickle.dumps(http_fs))  # noqa: S301
+        assert restored.cat_file(url) == b"0123456789abcdefghij"
+
+        # Pinned endpoint (including path prefix)
+        pinned = HTTPFileSystem(endpoint=f"{base}/sub", skip_instance_cache=True)
+        assert pinned.cat_file("data.bin") == b"0123456789abcdefghij"
+        assert pinned.cat_file(url) == b"0123456789abcdefghij"
+        assert pinned.unstrip_protocol("data.bin") == url
+        with pytest.raises(BucketScopeError):
+            pinned.cat_file("https://127.0.0.1/sub/data.bin")
+        with pytest.raises(BucketScopeError):
+            pinned.cat_file(f"{base}/other/data.bin")
+        with pytest.raises(BucketScopeError):
+            pinned.cat_file("http://example.com/sub/data.bin")
+
+        with override_protocols("http", "https"), fsspec.open(url, "rb") as f:
+            assert f.read() == b"0123456789abcdefghij"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)

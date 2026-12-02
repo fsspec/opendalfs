@@ -7,7 +7,7 @@ class AzBlobFileSystem(ServiceFileSystem):
     """Azure Blob Storage."""
 
     service = "azblob"
-    protocol = ("az", "abfs", "abfss")
+    protocol = ("az", "azure", "abfs", "abfss")
     authority_option = "container"
 
     @classmethod
