@@ -21,6 +21,8 @@ options.
 
 .. autoclass:: opendalfs.S3FileSystem
 
+.. autoclass:: opendalfs.GDriveFileSystem
+
 .. autoclass:: opendalfs.GCSFileSystem
 
 .. autoclass:: opendalfs.AzBlobFileSystem

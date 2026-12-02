@@ -44,6 +44,7 @@ that use it.
 
 ```text
 opendal+s3://my-bucket/path/to/file
+opendal+gdrive:///Reports/summary.csv
 opendal+gcs://my-bucket/path/to/file
 opendal+azblob://my-container/path/to/file
 opendal+oss://my-bucket/path/to/file

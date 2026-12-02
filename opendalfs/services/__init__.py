@@ -3,6 +3,7 @@ from .base import ServiceFileSystem
 from .cos import COSFileSystem
 from .dropbox import DropboxFileSystem
 from .gcs import GCSFileSystem
+from .gdrive import GDriveFileSystem
 from .huggingface import HuggingFaceFileSystem
 from .obs import OBSFileSystem
 from .oss import OSSFileSystem
@@ -15,6 +16,7 @@ __all__ = [
     "COSFileSystem",
     "DropboxFileSystem",
     "GCSFileSystem",
+    "GDriveFileSystem",
     "HuggingFaceFileSystem",
     "OBSFileSystem",
     "OSSFileSystem",
