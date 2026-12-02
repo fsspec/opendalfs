@@ -141,10 +141,12 @@ class ServiceFileSystem(OpendalFileSystem):
 
     def unstrip_protocol(self, name: str) -> str:
         if self.authority_option is None:
-            return super().unstrip_protocol(self._strip_protocol(name))
+            return super(OpendalFileSystem, self).unstrip_protocol(
+                self._strip_protocol(name)
+            )
         authority, key = self._split_authority(name)
         path = f"{authority}/{key}" if key else authority
-        return super().unstrip_protocol(path)
+        return super(OpendalFileSystem, self).unstrip_protocol(path)
 
 
 def _rename_option(options: dict[str, Any], alias: str, name: str) -> None:

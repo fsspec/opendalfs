@@ -131,6 +131,41 @@ async def test_cat_file_ranges_async(any_async_fs):
     assert await any_async_fs._cat_file("range.txt", end=-1) == b"012345678"
     assert await any_async_fs._cat_file("range.txt", start=-4, end=-1) == b"678"
     assert await any_async_fs._cat_file("range.txt", start=5, end=5) == b""
+    assert await any_async_fs._cat_file("range.txt", start=0, end=50) == b"0123456789"
+    assert await any_async_fs._cat_file("range.txt", start=50, end=60) == b""
+
+
+@pytest.mark.asyncio
+async def test_open_async_read_clips_at_eof(any_async_fs):
+    await any_async_fs._pipe_file("short.bin", b"a")
+
+    async with await any_async_fs.open_async("short.bin", "rb") as f:
+        assert await f.read(10) == b"a"
+        assert await f.read(1) == b""
+
+
+def test_transaction_commit_and_abort_rollback(any_fs):
+    any_fs.pipe_file("tx.txt", b"old")
+
+    with pytest.raises(RuntimeError), any_fs.transaction:
+        with any_fs.open("tx.txt", "wb", block_size=2) as f:
+            f.write(b"aborted")
+        raise RuntimeError("abort")
+
+    assert any_fs.cat_file("tx.txt") == b"old"
+
+    with any_fs.transaction, any_fs.open("tx.txt", "wb", block_size=2) as f:
+        f.write(b"committed")
+
+    assert any_fs.cat_file("tx.txt") == b"committed"
+
+
+def test_buffered_write_beyond_block_size_on_all_backends(any_fs):
+    data = b"w" * (300 * 1024)
+    with any_fs.open("large-buffered.bin", "wb", block_size=64 * 1024) as f:
+        f.write(data)
+
+    assert any_fs.cat_file("large-buffered.bin") == data
 
 
 @pytest.mark.asyncio
