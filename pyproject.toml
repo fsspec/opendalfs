@@ -37,6 +37,7 @@ Issues = "https://github.com/fsspec/opendalfs/issues"
 Changelog = "https://github.com/fsspec/opendalfs/releases"
 
 [project.entry-points."fsspec.specs"]
+"opendal" = "opendalfs:OpendalFileSystem"
 "opendal+alluxio" = "opendalfs.services.alluxio:OpendalAlluxioFileSystem"
 "opendal+s3" = "opendalfs.services.s3:OpendalS3FileSystem"
 "opendal+gdrive" = "opendalfs.services.gdrive:OpendalGDriveFileSystem"
