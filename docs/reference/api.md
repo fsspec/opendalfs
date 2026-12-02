@@ -46,6 +46,12 @@ service-specific option preparation. See {doc}`protocols` for path rules and
 .. autoclass:: opendalfs.HuggingFaceFileSystem
 
 .. autoclass:: opendalfs.IPFSFileSystem
+
+.. autoclass:: opendalfs.HTTPFileSystem
+
+.. autoclass:: opendalfs.LocalFileSystem
+
+.. autoclass:: opendalfs.MemoryFileSystem
 ````
 
 ## Service lookup and registration

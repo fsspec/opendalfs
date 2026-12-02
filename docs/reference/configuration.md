@@ -58,6 +58,7 @@ translation.
 | GCS | `token="anon"` | `skip_signature="true"` |
 | OSS | `key`, `secret`, `token` | `access_key_id`, `access_key_secret`, `security_token` |
 | WebDAV | `base_url`, `auth=(user, pw)` | `endpoint`, `username` + `password` |
+| HTTP | `base_url`, `endpoint_url` | `endpoint` |
 | COS | `key`, `secret`, `token` | `secret_id`, `secret_key`, `security_token` |
 | OBS | `key`, `secret`, `token` | `access_key_id`, `secret_access_key`, `security_token` |
 | TOS | `key`, `secret`, `session_token` / `token` | `access_key_id`, `secret_access_key`, `security_token` |

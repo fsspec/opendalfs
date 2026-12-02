@@ -223,6 +223,24 @@ class OpendalFileSystem(AsyncFileSystem):
         if self._cache_generation == generation:
             self.dircache[cache_path] = entries
 
+    async def _stat_empty_ls(
+        self,
+        operator: AsyncOperator,
+        operator_path: str,
+        directory_path: str,
+        prefix: str,
+    ) -> list[dict[str, Any]]:
+        if operator_path.endswith("/"):
+            await operator.stat(directory_path)
+            return []
+        try:
+            metadata = await operator.stat(operator_path)
+        except NotFound:
+            await operator.stat(directory_path)
+            return []
+        info = self._info_from_metadata(prefix + operator_path, metadata)
+        return [info] if info["type"] != "directory" else []
+
     async def _ls(self, path: str, detail=True, **kwargs):
         """List contents of path"""
         handle, operator_path = self._resolve_operator(path)
@@ -241,7 +259,6 @@ class OpendalFileSystem(AsyncFileSystem):
                 return cached if detail else [info["name"] for info in cached]
 
         generation = self._cache_generation
-
         out: list[dict[str, Any]] = []
         directory_path = self._directory_path(operator_path)
         try:
@@ -262,19 +279,9 @@ class OpendalFileSystem(AsyncFileSystem):
                     raise
 
             if not out and operator_path:
-                if not operator_path.endswith("/"):
-                    try:
-                        metadata = await handle.async_op.stat(operator_path)
-                    except NotFound:
-                        await handle.async_op.stat(directory_path)
-                    else:
-                        info = self._info_from_metadata(
-                            prefix + operator_path, metadata
-                        )
-                        if info["type"] != "directory":
-                            out = [info]
-                else:
-                    await handle.async_op.stat(directory_path)
+                out = await self._stat_empty_ls(
+                    handle.async_op, operator_path, directory_path, prefix
+                )
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, path) from err
 

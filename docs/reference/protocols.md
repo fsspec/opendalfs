@@ -10,14 +10,15 @@ myst:
 
 ## Installed protocols
 
-Installing `opendalfs` registers 14 dedicated `opendal+<service>` protocols
-and the generic `opendal` protocol with fsspec.
+Installing `opendalfs` registers 17 built-in OpenDAL services (dedicated
+`opendal+<service>` protocols, plus `opendal+https`) and the generic `opendal`
+protocol with fsspec.
 
 | Protocol | Native override(s) | URL scope / path form |
 | --- | --- | --- |
 | `opendal+s3` | `s3`, `s3a` | `opendal+s3://<bucket>/<key>` (`bucket=`) |
 | `opendal+gcs` | `gs`, `gcs` | `opendal+gcs://<bucket>/<key>` (`bucket=`) |
-| `opendal+azblob` | `az`, `abfs`, `abfss` | `opendal+azblob://<container>/<key>` (`container=`) |
+| `opendal+azblob` | `az`, `azure`, `abfs`, `abfss` | `opendal+azblob://<container>/<key>` (`container=`) |
 | `opendal+oss` | `oss` | `opendal+oss://<bucket>/<key>` (`bucket=`) |
 | `opendal+cos` | `cos` | `opendal+cos://<bucket>/<key>` (`bucket=`) |
 | `opendal+obs` | `obs` | `opendal+obs://<bucket>/<key>` (`bucket=`) |
@@ -29,13 +30,17 @@ and the generic `opendal` protocol with fsspec.
 | `opendal+alluxio` | `alluxio` | `opendal+alluxio:///<path>` |
 | `opendal+huggingface` | `hf` | `opendal+huggingface://[datasets\|spaces\|models/]owner/repo[@rev]/<path>` |
 | `opendal+ipfs` | `ipfs`, `ipns` | `opendal+ipfs://<cid>/<path>` or `ipns://<name>/<path>` |
+| `opendal+http`, `opendal+https` | `http`, `https` | `opendal+https://<host>/<path>` (`endpoint=` for pinned scope) |
+| `opendal+fs` | `file` (explicit opt-in) | `opendal+fs:///<path>` (`root=` defaults to `"/"`) |
+| `opendal+memory` | `memory` (explicit opt-in) | `opendal+memory:///<path>` |
 | `opendal` | — | `opendal:///<path>` (pass `scheme="<service>"` and native OpenDAL options) |
 
 ## Native protocol overrides
 
 {func}`opendalfs.override_protocols` binds native protocols in the current
 process. Pass a service name (`"s3"`), an individual alias (`"gs"`), or no
-arguments to override all built-in protocols.
+arguments to override all built-in remote protocols (`file` and `memory` are
+only overridden when named explicitly).
 
 ```python
 from fsspec.core import url_to_fs
