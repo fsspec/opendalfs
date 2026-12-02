@@ -634,3 +634,24 @@ def test_huggingface_slash_revision_and_ipfs_custom_protocol():
     pinned_ipfs = IPFSFileSystem(root=f"/ipfs/{cid}", endpoint="https://ipfs.io")
     with pytest.raises(BucketScopeError):
         pinned_ipfs.unstrip_protocol("ipns://")
+
+
+def test_routed_operator_access_foreign_schemes_and_shared_block_size():
+    unpinned = S3FileSystem(region="us-east-1")
+    with pytest.raises(UnsupportedOperationError, match="routes paths dynamically"):
+        _ = unpinned.operator
+    with pytest.raises(UnsupportedOperationError, match="routes paths dynamically"):
+        _ = unpinned.async_fs
+    with pytest.raises(BucketScopeError, match="https"):
+        unpinned.open("https://someone/file", "rb")
+
+    pinned_hf = HuggingFaceFileSystem(repo_id="org/repo")
+    with pytest.raises(BucketScopeError, match="Incomplete"):
+        pinned_hf.open("hf://org", "rb")
+
+    gcs = GCSFileSystem(bucket="b", token="anon", default_block_size=4096)
+    with gcs.open("b/k", "rb", size=0) as stream:
+        assert stream.blocksize == 4096
+
+    with override_protocols("s3"), pytest.raises(ValueError, match="active override"):
+        register_service("memory", protocol="s3", clobber=True)

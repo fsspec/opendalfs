@@ -19,7 +19,6 @@ class TOSFileSystem(ServiceFileSystem):
             ("session_token", "security_token"),
             ("token", "security_token"),
             ("endpoint_url", "endpoint"),
-            ("default_block_size", "block_size"),
         ):
             _rename_option(prepared, alias, name)
         if prepared.pop("anon", False):

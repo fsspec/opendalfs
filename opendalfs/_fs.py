@@ -33,7 +33,7 @@ from ._file import (
     _range_length,
 )
 from ._options import OpendalFSOptions
-from .errors import _OPENDAL_ERRORS, _to_os_error
+from .errors import _OPENDAL_ERRORS, UnsupportedOperationError, _to_os_error
 
 logger = logging.getLogger("opendalfs")
 
@@ -133,13 +133,22 @@ class OpendalFileSystem(AsyncFileSystem):
             self.scheme, *args, retries=self.retries, **kwargs
         )
 
+    def _single_handle(self) -> _Operator:
+        handle = getattr(self, "_handle", None)
+        if handle is None:
+            raise UnsupportedOperationError(
+                f"{type(self).__name__} routes paths dynamically across multiple "
+                "operators; pin the scope in the constructor to access a single operator"
+            )
+        return handle
+
     @property
     def async_fs(self) -> AsyncOperator:
-        return self._handle.async_op
+        return self._single_handle().async_op
 
     @property
     def operator(self) -> Operator:
-        return self._handle.sync_op
+        return self._single_handle().sync_op
 
     def _init_adapter(self, *args: Any, **options: Unpack[OpendalFSOptions]) -> None:
         self.retries = options.pop("retries", 5)
@@ -223,7 +232,13 @@ class OpendalFileSystem(AsyncFileSystem):
 
         if not refresh and cache_path in self.dircache:
             cached = self.dircache[cache_path]
-            return cached if detail else [info["name"] for info in cached]
+            single_file = (
+                len(cached) == 1
+                and cached[0]["name"] == cache_path
+                and cached[0]["type"] != "directory"
+            )
+            if not (operator_path.endswith("/") and single_file):
+                return cached if detail else [info["name"] for info in cached]
 
         generation = self._cache_generation
 
@@ -396,6 +411,36 @@ class OpendalFileSystem(AsyncFileSystem):
             raise _to_os_error(err, path) from err
         self.invalidate_cache(path)
 
+    async def _rm_target(self, path: str, *, ignore_missing: bool = False) -> None:
+        try:
+            await self._rm_file(path)
+        except FileNotFoundError:
+            if not ignore_missing:
+                raise
+
+    async def _expand_rm_item(
+        self, item: Any, *, recursive: bool, maxdepth: int | None
+    ) -> list[tuple[str, bool]]:
+        raw = stringify_path(item)
+        if not trailing_sep(raw):
+            expanded = await self._expand_path(
+                item, recursive=recursive, maxdepth=maxdepth
+            )
+            return [(exp, False) for exp in expanded]
+        if not recursive:
+            return [(raw, False)]
+        root_info = await self._info(raw, refresh=True)
+        if root_info["type"] != "directory":
+            raise NotADirectoryError(errno.ENOTDIR, "Not a directory", raw)
+        found = await self._find(raw, maxdepth=maxdepth, withdirs=True, detail=False)
+        root_stripped = self._strip_protocol(raw).rstrip("/")
+        entries: list[tuple[str, bool]] = []
+        for found_path in found:
+            is_root = found_path.rstrip("/") == root_stripped
+            entry = self._directory_path(found_path) if is_root else found_path
+            entries.append((entry, is_root))
+        return entries
+
     async def _rm(
         self,
         path,
@@ -409,49 +454,29 @@ class OpendalFileSystem(AsyncFileSystem):
         for item in raw_paths:
             self._resolve_operator(item)
 
-        targets: list[str] = []
+        targets: list[tuple[str, bool]] = []
         seen: set[tuple[str, bool]] = set()
         for item in raw_paths:
-            raw = stringify_path(item)
-            if trailing_sep(raw):
-                if not recursive:
-                    key = (raw, True)
-                    if key not in seen:
-                        seen.add(key)
-                        targets.append(raw)
-                    continue
-                found = await self._find(
-                    raw, maxdepth=maxdepth, withdirs=True, detail=False
-                )
-                for found_path in found:
-                    is_dir = found_path.rstrip("/") == self._strip_protocol(raw).rstrip(
-                        "/"
-                    )
-                    entry = self._directory_path(found_path) if is_dir else found_path
-                    key = (entry, is_dir)
-                    if key not in seen:
-                        seen.add(key)
-                        targets.append(entry)
-                continue
-
-            expanded = await self._expand_path(
+            for entry, ignore_missing in await self._expand_rm_item(
                 item, recursive=recursive, maxdepth=maxdepth
-            )
-            for exp in expanded:
-                key = (exp, trailing_sep(exp))
+            ):
+                key = (entry, trailing_sep(entry))
                 if key not in seen:
                     seen.add(key)
-                    targets.append(exp)
+                    targets.append((entry, ignore_missing))
 
-        by_depth: dict[int, list[str]] = {}
-        for target in targets:
+        by_depth: dict[int, list[tuple[str, bool]]] = {}
+        for target, ignore_missing in targets:
             depth = target.rstrip("/").count("/")
-            by_depth.setdefault(depth, []).append(target)
+            by_depth.setdefault(depth, []).append((target, ignore_missing))
 
         effective_batch = self.batch_size if batch_size is None else batch_size
         for depth in sorted(by_depth, reverse=True):
             await _run_coros_in_chunks(
-                [self._rm_file(target) for target in by_depth[depth]],
+                [
+                    self._rm_target(target, ignore_missing=ignore_missing)
+                    for target, ignore_missing in by_depth[depth]
+                ],
                 batch_size=effective_batch,
             )
 
@@ -497,13 +522,11 @@ class OpendalFileSystem(AsyncFileSystem):
 
     async def _cp_file(self, path1: str, path2: str, **kwargs) -> None:
         """Copy file from path1 to path2."""
-        source_is_directory = trailing_sep(stringify_path(path1)) or await self._isdir(
-            path1
-        )
+        source_info = await self._info(path1)
         source, source_path = self._resolve_operator(path1)
         target, target_path = self._resolve_operator(path2)
         # fsspec includes directories in recursive copies.
-        if source_is_directory:
+        if source_info["type"] == "directory":
             if target.async_op.capability().create_dir:
                 try:
                     await target.async_op.create_dir(self._directory_path(target_path))
@@ -734,6 +757,9 @@ class OpendalFileSystem(AsyncFileSystem):
             return
 
         info = await self._info(rpath)
+        if info["type"] == "directory":
+            os.makedirs(lpath, exist_ok=True)
+            return
         callback.set_size(info["size"])
         try:
             reader = await handle.async_op.open(operator_path, "rb")
@@ -762,7 +788,9 @@ class OpendalFileSystem(AsyncFileSystem):
         if os.path.isdir(lpath):
             return
 
-        if mode == "create" and await self._exists(rpath):
+        exclusive = mode == "create"
+        if_not_exists = _if_not_exists(handle.async_op, exclusive)
+        if exclusive and not if_not_exists and await self._exists(rpath, refresh=True):
             raise FileExistsError(rpath)
 
         callback.set_size(os.path.getsize(lpath))
@@ -770,23 +798,23 @@ class OpendalFileSystem(AsyncFileSystem):
             if not _can_multi_write(handle.async_op):
                 with open(lpath, "rb") as source:
                     data = source.read()
-                await handle.async_op.write(operator_path, data)
+                await handle.async_op.write(
+                    operator_path, data, if_not_exists=if_not_exists
+                )
                 callback.relative_update(len(data))
             else:
                 writer = await handle.async_op.open(
                     operator_path,
                     "wb",
-                    **self._writer_options(handle.async_op, {}, False),
+                    **self._writer_options(handle.async_op, {}, exclusive),
                 )
-                try:
-                    with open(lpath, "rb") as source:
-                        while chunk := source.read(block_size):
-                            await writer.write(chunk)
-                            callback.relative_update(len(chunk))
-                finally:
-                    await writer.close()
+                with open(lpath, "rb") as source:
+                    while chunk := source.read(block_size):
+                        await writer.write(chunk)
+                        callback.relative_update(len(chunk))
+                await writer.close()
         except _OPENDAL_ERRORS as err:
-            raise _to_os_error(err, rpath) from err
+            raise _to_os_error(err, rpath, exclusive=exclusive) from err
         self.invalidate_cache(rpath)
 
     async def _pipe_file(
@@ -913,7 +941,7 @@ class OpendalFileSystem(AsyncFileSystem):
     async def _mv_file(self, path1: str, path2: str) -> None:
         source, src = self._resolve_operator(path1)
         target, dst = self._resolve_operator(path2)
-        if source is target and src == dst:
+        if source is target and src.rstrip("/") == dst.rstrip("/"):
             return
         if source is target and source.async_op.capability().rename:
             try:
@@ -929,6 +957,18 @@ class OpendalFileSystem(AsyncFileSystem):
         await self._cp_file(path1, path2)
         await self._rm_file(path1)
 
+    def _validate_mv_pair(self, path1: str, path2: str) -> bool:
+        """Validate a source/destination pair; return True when it is a no-op."""
+        source, src = self._resolve_operator(path1)
+        target, dst = self._resolve_operator(path2)
+        src_clean = src.rstrip("/")
+        dst_clean = dst.rstrip("/")
+        if source is target and src_clean == dst_clean:
+            return True
+        if source is target and src_clean and dst_clean.startswith(src_clean + "/"):
+            raise ValueError(f"Cannot move {path1!r} into its own descendant {path2!r}")
+        return False
+
     def mv(
         self,
         path1,
@@ -937,17 +977,33 @@ class OpendalFileSystem(AsyncFileSystem):
         maxdepth: int | None = None,
         **kwargs,
     ):
+        if recursive and maxdepth is not None:
+            raise ValueError("mv does not support maxdepth with recursive=True")
+
+        if (
+            isinstance(path1, list)
+            and isinstance(path2, list)
+            and len(path1) == len(path2)
+        ):
+            filtered = [
+                (p1, p2)
+                for p1, p2 in zip(path1, path2, strict=True)
+                if not (
+                    isinstance(p1, str)
+                    and isinstance(p2, str)
+                    and not has_magic(p1)
+                    and self._validate_mv_pair(p1, p2)
+                )
+            ]
+            if not filtered:
+                return None
+            path1, path2 = [p1 for p1, _ in filtered], [p2 for _, p2 in filtered]
+
         if isinstance(path1, str) and isinstance(path2, str) and not has_magic(path1):
+            if self._validate_mv_pair(path1, path2):
+                return None
             source, src = self._resolve_operator(path1)
             target, dst = self._resolve_operator(path2)
-            if source is target and src == dst:
-                return None
-            src_dir = src.rstrip("/")
-            dst_clean = dst.rstrip("/")
-            if source is target and src_dir and dst_clean.startswith(src_dir + "/"):
-                raise ValueError(
-                    f"Cannot move {path1!r} into its own descendant {path2!r}"
-                )
             if (
                 not recursive
                 and maxdepth is None

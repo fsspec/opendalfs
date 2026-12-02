@@ -50,7 +50,7 @@ translation.
 | Adapter(s) | Alias | OpenDAL equivalent |
 | --- | --- | --- |
 | Endpoint-configurable adapters | `endpoint_url` | `endpoint` |
-| Built-in adapters (except GCS, AzBlob) | `default_block_size` | `block_size` |
+| All built-in adapters | `default_block_size` | `block_size` |
 | S3, Azure Blob, OSS, OBS, TOS | `anon=True` | `skip_signature="true"` |
 | S3 | `key`, `secret`, `token` | `access_key_id`, `secret_access_key`, `session_token` |
 | S3 | `client_kwargs` | `endpoint_url` → `endpoint`, `region_name` → `region` |

@@ -82,11 +82,7 @@ class HuggingFaceFileSystem(ServiceFileSystem):
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        for alias, name in (
-            ("endpoint_url", "endpoint"),
-            ("default_block_size", "block_size"),
-        ):
-            _rename_option(prepared, alias, name)
+        _rename_option(prepared, "endpoint_url", "endpoint")
         if prepared.pop("anon", False) or prepared.get("token") is False:
             prepared.pop("token", None)
         if prepared.get("token") is True:
@@ -124,7 +120,12 @@ class HuggingFaceFileSystem(ServiceFileSystem):
             return super(ServiceFileSystem, cls)._strip_protocol(path)
 
         raw = stringify_path(path)
-        if prefix := re.match(r"[A-Za-z][A-Za-z0-9+.-]*://", raw):
+        if prefix := re.match(r"([A-Za-z][A-Za-z0-9+.-]*)://", raw):
+            scheme = prefix.group(1).lower()
+            if scheme not in cls._accepted_schemes():
+                raise BucketScopeError(
+                    f"URL scheme {scheme!r} does not match {cls.__name__}"
+                )
             return _HFPath(raw[prefix.end() :].strip("/"), explicit=True)
         return super(ServiceFileSystem, cls)._strip_protocol(raw).lstrip("/")
 
@@ -166,6 +167,11 @@ class HuggingFaceFileSystem(ServiceFileSystem):
                         f"URL repository {repo_type}/{repo_id!r} is outside the "
                         f"configured {pinned_type}/{pinned_id!r} scope"
                     )
+            elif explicit:
+                raise BucketScopeError(
+                    f"Incomplete repository URL {raw!r} for configured "
+                    f"{pinned_type}/{pinned_id!r} scope"
+                )
             key = stripped
             if key and raw.endswith("/"):
                 key += "/"

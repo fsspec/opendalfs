@@ -269,19 +269,24 @@ def _register(
     if name != primary:
         adapter = _protocol_adapter(adapter, name)
 
-    if not clobber and name not in _registry and name in known_implementations:
-        try:
-            get_filesystem_class(name)
-        except ImportError as err:
+    with _OVERRIDE_LOCK:
+        if name in _OVERRIDE_STACKS:
             raise ValueError(
-                f"An implementation for {name!r} is already registered"
-            ) from err
-    register_implementation(name, adapter, clobber=clobber)
-    entry = _BUILTIN_BY_NAME.get(name)
-    if entry is not None and entry.adapter is adapter:
-        _REGISTERED.pop(name, None)
-    else:
-        _REGISTERED[name] = adapter
+                f"Protocol {name!r} has an active override; restore it before registering"
+            )
+        if not clobber and name not in _registry and name in known_implementations:
+            try:
+                get_filesystem_class(name)
+            except ImportError as err:
+                raise ValueError(
+                    f"An implementation for {name!r} is already registered"
+                ) from err
+        register_implementation(name, adapter, clobber=clobber)
+        entry = _BUILTIN_BY_NAME.get(name)
+        if entry is not None and entry.adapter is adapter:
+            _REGISTERED.pop(name, None)
+        else:
+            _REGISTERED[name] = adapter
     return adapter
 
 

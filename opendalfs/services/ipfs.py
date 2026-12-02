@@ -27,11 +27,7 @@ class IPFSFileSystem(ServiceFileSystem):
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        for alias, name in (
-            ("gateway_addr", "endpoint"),
-            ("default_block_size", "block_size"),
-        ):
-            _rename_option(prepared, alias, name)
+        _rename_option(prepared, "gateway_addr", "endpoint")
 
         if not prepared.get("endpoint"):
             if gateway := os.environ.get("IPFS_GATEWAY"):

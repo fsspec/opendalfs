@@ -18,7 +18,6 @@ class COSFileSystem(ServiceFileSystem):
             ("secret", "secret_key"),
             ("token", "security_token"),
             ("endpoint_url", "endpoint"),
-            ("default_block_size", "block_size"),
         ):
             _rename_option(prepared, alias, name)
         return prepared

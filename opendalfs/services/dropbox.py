@@ -12,11 +12,7 @@ class DropboxFileSystem(ServiceFileSystem):
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        for alias, name in (
-            ("token", "access_token"),
-            ("default_block_size", "block_size"),
-        ):
-            _rename_option(prepared, alias, name)
+        _rename_option(prepared, "token", "access_token")
         if prepared.pop("client", None) is not None:
             raise ValueError(
                 "A Dropbox client object is not supported; pass token= or "
