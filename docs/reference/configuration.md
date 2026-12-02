@@ -59,6 +59,11 @@ For Alluxio, pass the full REST proxy `endpoint`, for example
 The adapter does not implement `alluxiofs` worker discovery or underlying
 filesystem fallback; its `alluxio` override leaves `alluxiofs://` untouched.
 
+The IPFS adapter is read-only and needs an HTTP gateway. Pass `endpoint=` or
+`gateway_addr=`, or set the `IPFS_GATEWAY` environment variable. A `root`
+option must start with `/ipfs/` or `/ipns/`; omit it to select the CID or IPNS
+name from each path.
+
 ## Translated service options
 
 The built-in service adapters accept these selected options from their native
@@ -83,6 +88,8 @@ installed `opendal+` protocols and native overrides.
 | TOS | `key`, `secret`, `session_token` / `token` | `access_key_id`, `secret_access_key`, `security_token`, respectively |
 | Dropbox | `token` | `access_token` |
 | Hugging Face | `token=False` / `anon=True` | Omits authentication token for anonymous public access |
+| IPFS | `gateway_addr` | `endpoint` |
+| IPFS | `default_block_size` | `block_size` |
 
 Conflicting values for a renamed option and its equivalent raise
 `ValueError`. Use native OpenDAL credential options for service-specific

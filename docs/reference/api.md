@@ -7,9 +7,9 @@ operations follow the {class}`fsspec.spec.AbstractFileSystem` and
 ## Filesystems
 
 Use {class}`opendalfs.OpendalFileSystem` for a single OpenDAL operator. Use a
-service adapter for bucket or container routing and service-specific option
-preparation. See {doc}`protocols` for path rules and {doc}`configuration` for
-options.
+service adapter for bucket, container, or content-address routing and
+service-specific option preparation. See {doc}`protocols` for path rules and
+{doc}`configuration` for options.
 
 ````{eval-rst}
 .. autoclass:: opendalfs.OpendalFileSystem
@@ -42,6 +42,8 @@ options.
 .. autoclass:: opendalfs.DropboxFileSystem
 
 .. autoclass:: opendalfs.HuggingFaceFileSystem
+
+.. autoclass:: opendalfs.IPFSFileSystem
 ````
 
 ## Service lookup and registration

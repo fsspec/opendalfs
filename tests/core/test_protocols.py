@@ -1,5 +1,9 @@
 """Protocol registration, opt-in overrides, and bucket/container routing tests."""
 
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+
 import fsspec
 import pytest
 from fsspec.core import url_to_fs
@@ -15,6 +19,7 @@ from opendalfs import (
     GCSFileSystem,
     GDriveFileSystem,
     HuggingFaceFileSystem,
+    IPFSFileSystem,
     OBSFileSystem,
     OSSFileSystem,
     S3FileSystem,
@@ -47,6 +52,7 @@ def test_installed_protocols_and_registry_lookup():
         ("opendal+tos", TOSFileSystem),
         ("opendal+dropbox", DropboxFileSystem),
         ("opendal+huggingface", HuggingFaceFileSystem),
+        ("opendal+ipfs", IPFSFileSystem),
     ):
         adapter = get_service(protocol)
         assert issubclass(adapter, expected)
@@ -61,6 +67,7 @@ def test_installed_protocols_and_registry_lookup():
         "gcs",
         "gdrive",
         "huggingface",
+        "ipfs",
         "obs",
         "oss",
         "s3",
@@ -79,6 +86,8 @@ def test_installed_protocols_and_registry_lookup():
     assert get_service("dropbox") is DropboxFileSystem
     assert get_service("hf") is HuggingFaceFileSystem
     assert get_service("huggingface") is HuggingFaceFileSystem
+    assert get_service("ipfs") is IPFSFileSystem
+    assert get_service("ipns") is IPFSFileSystem
     with pytest.raises(ServiceNotFoundError):
         get_service("unknown-service")
 
@@ -257,6 +266,72 @@ def test_dropbox_override_and_option_translation():
         ).unstrip_protocol("/Documents/report.pdf")
         == "dropbox:///Documents/report.pdf"
     )
+
+
+def test_ipfs_override_and_content_addressed_routing(monkeypatch):
+    monkeypatch.delenv("IPFS_GATEWAY", raising=False)
+    cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
+    gateway = "https://ipfs.io"
+    with override_protocols("ipfs", "ipns"):
+        fs, path = url_to_fs(f"ipfs://{cid}/reports/summary.csv", gateway_addr=gateway)
+        assert isinstance(fs, IPFSFileSystem)
+        assert path == f"/ipfs/{cid}/reports/summary.csv"
+        assert fs.unstrip_protocol(path) == f"ipfs://{cid}/reports/summary.csv"
+
+        od_fs, od_path = url_to_fs(f"opendal+ipfs://{cid}/readme.md", endpoint=gateway)
+        assert od_fs.unstrip_protocol(od_path) == f"opendal+ipfs://{cid}/readme.md"
+
+        ns_fs, ns_path = url_to_fs(
+            "ipns://en.wikipedia-on-ipfs.org/wiki", endpoint=gateway
+        )
+        assert (
+            ns_fs.unstrip_protocol(str(ns_path))
+            == "ipns://en.wikipedia-on-ipfs.org/wiki"
+        )
+
+    pinned = IPFSFileSystem(root=f"/ipfs/{cid}", endpoint=gateway)
+    assert pinned.unstrip_protocol("reports/summary.csv") == (
+        f"ipfs://{cid}/reports/summary.csv"
+    )
+    assert pinned.unstrip_protocol(f"/ipfs/{cid}/reports/summary.csv") == (
+        f"ipfs://{cid}/reports/summary.csv"
+    )
+    with pytest.raises(BucketScopeError, match="other-cid"):
+        pinned.open("opendal+ipfs://other-cid/key", "rb")
+    with pytest.raises(BucketScopeError, match="/ipns/"):
+        pinned.open("ipns://example.org/key", "rb")
+
+    with pytest.raises(UnsupportedOperationError, match="content-addressed"):
+        IPFSFileSystem(endpoint=gateway).ls("/")
+    with pytest.raises(ValueError, match="start with /ipfs/ or /ipns/"):
+        IPFSFileSystem(root="/ipfs", endpoint=gateway)
+    with pytest.raises(ValueError, match="IPFS_GATEWAY"):
+        IPFSFileSystem(root=f"/ipfs/{cid}")
+
+
+def test_gateway_reads_preserve_content_namespace(tmp_path):
+    cid = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
+    for namespace, name in (("ipfs", cid), ("ipns", "example.org")):
+        directory = tmp_path / namespace / name
+        directory.mkdir(parents=True)
+        (directory / "note").write_bytes(namespace.encode())
+
+    handler = partial(SimpleHTTPRequestHandler, directory=str(tmp_path))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as gateway:
+        thread = Thread(target=gateway.serve_forever)
+        thread.start()
+        try:
+            endpoint = f"http://127.0.0.1:{gateway.server_port}"
+            with override_protocols("ipfs"):
+                for url, expected in (
+                    (f"opendal+ipfs://{cid}/note", b"ipfs"),
+                    ("ipns://example.org/note", b"ipns"),
+                ):
+                    fs, path = url_to_fs(url, endpoint=endpoint, retries=0)
+                    assert fs.cat_file(str(path)) == expected
+        finally:
+            gateway.shutdown()
+            thread.join()
 
 
 def test_native_override_context():
