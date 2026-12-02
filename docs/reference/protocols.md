@@ -6,6 +6,7 @@ fsspec discovers these protocols when `opendalfs` is installed.
 
 | Protocol | OpenDAL service | URL authority |
 | --- | --- | --- |
+| `opendal+alluxio` | `alluxio` | None (proxy configured through `endpoint`) |
 | `opendal+s3` | `s3` | Bucket |
 | `opendal+gdrive` | `gdrive` | None (path relative to the configured root) |
 | `opendal+gcs` | `gcs` | Bucket |
@@ -31,6 +32,7 @@ URLs in the current Python process.
 
 | Service argument | Native protocols |
 | --- | --- |
+| `"alluxio"` | `alluxio` |
 | `"s3"` | `s3`, `s3a` |
 | `"gdrive"` | `gdrive` |
 | `"gcs"` | `gs`, `gcs` |

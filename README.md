@@ -43,6 +43,7 @@ Installing `opendalfs` makes these URLs available to fsspec and libraries
 that use it.
 
 ```text
+opendal+alluxio:///warehouse/orders.parquet
 opendal+s3://my-bucket/path/to/file
 opendal+gdrive:///Reports/summary.csv
 opendal+gcs://my-bucket/path/to/file
