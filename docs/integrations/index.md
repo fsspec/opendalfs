@@ -9,6 +9,9 @@ by that test. It is not a claim about every feature or every OpenDAL service.
 
 | Integration | Tested entry form | Tested workflow |
 | --- | --- | --- |
+| {doc}`duckdb` | filesystem | SQL on Parquet |
+| {doc}`polars` | filesystem | Eager and lazy Parquet reads |
+| {doc}`zipfile` | filesystem | Read one member without extracting the archive |
 | {doc}`pandas` | URL, filesystem | CSV read; Parquet read and write |
 | {doc}`dask` | URL, filesystem | CSV glob and tokenization; Parquet read |
 | {doc}`pyarrow` | filesystem adapter | Parquet dataset read and write |
@@ -49,6 +52,9 @@ See {doc}`../contributing/development` for the page checklist.
 ```{toctree}
 :hidden:
 
+duckdb
+polars
+zipfile
 pandas
 dask
 pyarrow
