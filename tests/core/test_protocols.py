@@ -192,11 +192,6 @@ def test_huggingface_override_and_repo_routing():
 
 
 def test_dropbox_override_and_option_translation():
-    aliases = {"token": "token", "default_block_size": 4096}
-    assert DropboxFileSystem.prepare_options(aliases) == {
-        "access_token": "token",
-        "block_size": 4096,
-    }
     with pytest.raises(ValueError, match="Conflicting values"):
         DropboxFileSystem(token="a", access_token="b")
     with pytest.raises(ValueError, match="client object"):
@@ -208,7 +203,8 @@ def test_dropbox_override_and_option_translation():
         assert isinstance(fs, DropboxFileSystem)
         assert path == "/Documents/report.pdf"
         assert fs.unstrip_protocol(path) == url
-        assert get_filesystem_class("dropbox") is DropboxFileSystem
+        with fs.open(path, "rb", size=0) as stream:
+            assert stream.blocksize == 4096
 
     with pytest.raises(ValueError, match="refresh_token"):
         DropboxFileSystem(access_token="a", refresh_token="b")

@@ -20,10 +20,8 @@ fsspec discovers these protocols when `opendalfs` is installed.
 The prefixed protocols coexist with native registrations such as the
 `s3fs` implementation of `s3://`.
 
-Dropbox paths are account-scoped and start at the account root, so the URL
-carries no authority. Use three slashes so the leading path separator
-reaches OpenDAL: `opendal+dropbox:///Documents/report.pdf` reads
-`/Documents/report.pdf` from the account root.
+Dropbox URLs have no bucket or container: `opendal+dropbox:///Documents/report.pdf`
+selects `Documents/report.pdf` relative to the configured Dropbox root.
 
 ## Native protocol overrides
 
