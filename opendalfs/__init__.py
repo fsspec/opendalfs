@@ -8,6 +8,7 @@ from ._registry import (
 from .services import (
     AzBlobFileSystem,
     COSFileSystem,
+    DropboxFileSystem,
     GCSFileSystem,
     HuggingFaceFileSystem,
     OBSFileSystem,
@@ -21,6 +22,7 @@ from .services import (
 __all__ = [
     "AzBlobFileSystem",
     "COSFileSystem",
+    "DropboxFileSystem",
     "GCSFileSystem",
     "HuggingFaceFileSystem",
     "OBSFileSystem",

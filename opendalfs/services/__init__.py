@@ -1,6 +1,7 @@
 from .azblob import AzBlobFileSystem
 from .base import ServiceFileSystem
 from .cos import COSFileSystem
+from .dropbox import DropboxFileSystem
 from .gcs import GCSFileSystem
 from .huggingface import HuggingFaceFileSystem
 from .obs import OBSFileSystem
@@ -12,6 +13,7 @@ from .webdav import WebDAVFileSystem
 __all__ = [
     "AzBlobFileSystem",
     "COSFileSystem",
+    "DropboxFileSystem",
     "GCSFileSystem",
     "HuggingFaceFileSystem",
     "OBSFileSystem",

@@ -10,6 +10,7 @@ from s3fs import S3FileSystem as S3FSFileSystem
 from opendalfs import (
     AzBlobFileSystem,
     COSFileSystem,
+    DropboxFileSystem,
     GCSFileSystem,
     HuggingFaceFileSystem,
     OBSFileSystem,
@@ -40,6 +41,7 @@ def test_installed_protocols_and_registry_lookup():
         ("opendal+cos", COSFileSystem),
         ("opendal+obs", OBSFileSystem),
         ("opendal+tos", TOSFileSystem),
+        ("opendal+dropbox", DropboxFileSystem),
         ("opendal+huggingface", HuggingFaceFileSystem),
     ):
         adapter = get_service(protocol)
@@ -50,6 +52,7 @@ def test_installed_protocols_and_registry_lookup():
     assert {
         "azblob",
         "cos",
+        "dropbox",
         "gcs",
         "huggingface",
         "obs",
@@ -67,6 +70,7 @@ def test_installed_protocols_and_registry_lookup():
     assert get_service("obs") is OBSFileSystem
     assert get_service("tos") is TOSFileSystem
     assert get_service("tosfs") is TOSFileSystem
+    assert get_service("dropbox") is DropboxFileSystem
     assert get_service("hf") is HuggingFaceFileSystem
     assert get_service("huggingface") is HuggingFaceFileSystem
     with pytest.raises(ServiceNotFoundError):
@@ -185,6 +189,31 @@ def test_huggingface_override_and_repo_routing():
         pinned.open("hf://datasets/other/ds/file.txt", "rb")
     with pytest.raises(BucketScopeError, match="model"):
         pinned.open("hf://org/my-ds/file.txt", "rb")
+
+
+def test_dropbox_override_and_option_translation():
+    with pytest.raises(ValueError, match="Conflicting values"):
+        DropboxFileSystem(token="a", access_token="b")
+    with pytest.raises(ValueError, match="client object"):
+        DropboxFileSystem(client=object())
+
+    with override_protocols("dropbox"):
+        url = "dropbox:///Documents/report.pdf"
+        fs, path = url_to_fs(url, token="token", default_block_size=4096)
+        assert isinstance(fs, DropboxFileSystem)
+        assert path == "/Documents/report.pdf"
+        assert fs.unstrip_protocol(path) == url
+        with fs.open(path, "rb", size=0) as stream:
+            assert stream.blocksize == 4096
+
+    with pytest.raises(ValueError, match="refresh_token"):
+        DropboxFileSystem(access_token="a", refresh_token="b")
+    assert (
+        DropboxFileSystem(
+            refresh_token="refresh", client_id="id", client_secret="secret"
+        ).unstrip_protocol("/Documents/report.pdf")
+        == "dropbox:///Documents/report.pdf"
+    )
 
 
 def test_native_override_context():

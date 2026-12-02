@@ -57,8 +57,8 @@ See {doc}`protocols` for both path forms.
 
 The built-in service adapters accept these selected options from their native
 fsspec implementations (`s3fs`, `gcsfs`, `adlfs`, `ossfs`, `webdav4`, `tosfs`,
-`huggingface_hub`, etc.). The same translations apply to the installed
-`opendal+` protocols and native overrides.
+`dropboxdrivefs`, `huggingface_hub`, etc.). The same translations apply to the
+installed `opendal+` protocols and native overrides.
 
 | Adapter | Input | Meaning or OpenDAL equivalent |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ fsspec implementations (`s3fs`, `gcsfs`, `adlfs`, `ossfs`, `webdav4`, `tosfs`,
 | S3 | `client_kwargs` | Accepts `endpoint_url` and `region_name`, mapped to `endpoint` and `region`. Other keys raise `ValueError`. |
 | S3, Azure Blob, OSS, OBS, TOS | `anon=True` | Defaults `skip_signature` to `"true"` |
 | S3 | `requester_pays=True` | Defaults `enable_request_payer` to `"true"` |
-| S3, OSS, WebDAV, COS, OBS, TOS, Hugging Face | `default_block_size` | `block_size` |
+| S3, OSS, WebDAV, COS, OBS, TOS, Dropbox, Hugging Face | `default_block_size` | `block_size` |
 | GCS | `token="anon"` | Defaults `skip_signature` to `"true"` |
 | OSS | `key`, `secret`, `token` | `access_key_id`, `access_key_secret`, `security_token`, respectively |
 | WebDAV | `base_url` | `endpoint` |
@@ -75,8 +75,15 @@ fsspec implementations (`s3fs`, `gcsfs`, `adlfs`, `ossfs`, `webdav4`, `tosfs`,
 | COS | `key`, `secret`, `token` | `secret_id`, `secret_key`, `security_token`, respectively |
 | OBS | `key`, `secret`, `token` | `access_key_id`, `secret_access_key`, `security_token`, respectively |
 | TOS | `key`, `secret`, `session_token` / `token` | `access_key_id`, `secret_access_key`, `security_token`, respectively |
+| Dropbox | `token` | `access_token` |
 | Hugging Face | `token=False` / `anon=True` | Omits authentication token for anonymous public access |
 
 Conflicting values for a renamed option and its equivalent raise
 `ValueError`. Use native OpenDAL credential options for service-specific
 credential forms outside this table.
+
+The Dropbox adapter accepts a short-lived `access_token`, or a
+`refresh_token` with `client_id` and `client_secret` so OpenDAL refreshes the
+token automatically. Set at most one of `access_token` and `refresh_token`.
+A `client` object from the `dropbox` package raises `ValueError` because
+OpenDAL talks to the Dropbox HTTP API directly.
