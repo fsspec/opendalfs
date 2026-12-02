@@ -120,6 +120,7 @@ def test_generic_opendal_protocol_dispatches_by_scheme(tmp_path):
     fs_mem = fsspec.filesystem("opendal", scheme="memory")
     assert fs_mem is not fs_local
     assert fs_local.cat_file(local_path) == b"from-fs"
+    assert fs_local.glob("opendal:///reports/*.txt") == ["reports/note.txt"]
 
 
 def test_gdrive_root_relative_urls_and_credentials():

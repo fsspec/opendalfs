@@ -6,7 +6,7 @@ from typing import Any
 
 from fsspec.utils import stringify_path
 
-from .._fs import _build_operator, _Operator
+from .._fs import OpendalFileSystem, _build_operator, _Operator
 from ..errors import BucketScopeError, UnsupportedOperationError
 from .base import ServiceFileSystem, _rename_option
 
@@ -224,7 +224,7 @@ class HuggingFaceFileSystem(ServiceFileSystem):
     def unstrip_protocol(self, name: str) -> str:
         _, _, _, key, scope_prefix = self._split_repo(name)
         full = f"{scope_prefix}/{key}" if key else scope_prefix
-        return super(ServiceFileSystem, self).unstrip_protocol(full)
+        return super(OpendalFileSystem, self).unstrip_protocol(full)
 
 
 class OpendalHuggingFaceFileSystem(HuggingFaceFileSystem):

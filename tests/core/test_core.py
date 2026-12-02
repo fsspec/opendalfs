@@ -145,3 +145,50 @@ def test_exclusive_writes_preserve_existing_content(any_fs):
         file.write(b"replacement")
 
     assert any_fs.cat_file("exclusive.txt") == b"original"
+
+
+def test_ls_missing_path_does_not_poison_dircache(any_fs):
+    with pytest.raises(FileNotFoundError):
+        any_fs.ls("missing-dir")
+
+    assert not any_fs.exists("missing-dir")
+    assert not any_fs.isdir("missing-dir")
+
+
+def test_double_slash_write_invalidates_dircache(any_fs):
+    any_fs.pipe_file("d/x", b"a")
+    any_fs.ls("d")
+    any_fs.pipe_file("d//x", b"bb")
+    assert any_fs.info("d/x")["size"] == 2
+
+
+def test_trailing_slash_rm_does_not_delete_regular_file(any_fs):
+    any_fs.pipe_file("x", b"object")
+
+    with pytest.raises((FileNotFoundError, NotADirectoryError)):
+        any_fs.rm_file("x/")
+    with pytest.raises((FileNotFoundError, NotADirectoryError)):
+        any_fs.rm("x/")
+
+    assert any_fs.cat_file("x") == b"object"
+
+
+def test_mv_rejects_moving_directory_into_descendant(any_fs):
+    any_fs.pipe_file("src/sub/file", b"data")
+
+    with pytest.raises(ValueError, match="descendant"):
+        any_fs.mv("src", "src/nested", recursive=True)
+
+    assert any_fs.cat_file("src/sub/file") == b"data"
+
+
+@pytest.mark.asyncio
+async def test_async_mv_same_path_and_recursive_rm(any_async_fs):
+    await any_async_fs._pipe_file("same.txt", b"keep")
+    await any_async_fs._mv_file("same.txt", "same.txt")
+    assert await any_async_fs._cat_file("same.txt") == b"keep"
+
+    for i in range(10):
+        await any_async_fs._pipe_file(f"rm_tree/{i}/nested/file.txt", b"x")
+    await any_async_fs._rm("rm_tree", recursive=True)
+    assert not await any_async_fs._exists("rm_tree")
