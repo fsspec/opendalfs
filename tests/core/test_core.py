@@ -192,3 +192,32 @@ async def test_async_mv_same_path_and_recursive_rm(any_async_fs):
         await any_async_fs._pipe_file(f"rm_tree/{i}/nested/file.txt", b"x")
     await any_async_fs._rm("rm_tree", recursive=True)
     assert not await any_async_fs._exists("rm_tree")
+
+
+def test_recursive_find_populates_dircache_and_handles_edge_cases(any_fs):
+    any_fs.pipe_file("tree/a.txt", b"1")
+    any_fs.pipe_file("tree/sub/deep/c.txt", b"3")
+    any_fs.mkdir("tree/empty")
+    any_fs.invalidate_cache()
+
+    assert any_fs.find("tree") == ["tree/a.txt", "tree/sub/deep/c.txt"]
+    assert any_fs.find("tree", withdirs=True) == [
+        "tree",
+        "tree/a.txt",
+        "tree/empty",
+        "tree/sub",
+        "tree/sub/deep",
+        "tree/sub/deep/c.txt",
+    ]
+    assert any_fs.find("tree", maxdepth=1) == ["tree/a.txt"]
+    assert any_fs.find("tree/a.txt") == ["tree/a.txt"]
+    assert any_fs.find("tree/empty") == []
+    assert any_fs.find("tree/empty", withdirs=True) == ["tree/empty"]
+
+    detail = any_fs.find("tree", detail=True)
+    assert detail["tree/sub/deep/c.txt"]["size"] == 1
+    assert any_fs.ls("tree/sub/deep", detail=False) == ["tree/sub/deep/c.txt"]
+
+    assert any_fs.find("tree/does-not-exist") == []
+    assert any_fs.find("tree/does-not-exist", detail=True) == {}
+    assert any_fs.find("tree/a.txt/") == ["tree/a.txt"]
