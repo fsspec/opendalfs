@@ -27,6 +27,7 @@ from .services import (
     OSSFileSystem,
     S3FileSystem,
     ServiceFileSystem,
+    SwiftFileSystem,
     TOSFileSystem,
     WebDAVFileSystem,
 )
@@ -41,6 +42,7 @@ from .services.ipfs import OpendalIPFSFileSystem
 from .services.obs import OpendalOBSFileSystem
 from .services.oss import OpendalOSSFileSystem
 from .services.s3 import OpendalS3FileSystem
+from .services.swift import OpendalSwiftFileSystem
 from .services.tos import OpendalTOSFileSystem
 from .services.webdav import OpendalWebDAVFileSystem
 
@@ -131,6 +133,13 @@ _BUILTIN_SERVICES = (
         (DropboxFileSystem.protocol,),
         OpendalDropboxFileSystem,
         DropboxFileSystem,
+    ),
+    _ServiceEntry(
+        SwiftFileSystem.service,
+        OpendalSwiftFileSystem.protocol,
+        (SwiftFileSystem.protocol,),
+        OpendalSwiftFileSystem,
+        SwiftFileSystem,
     ),
     _ServiceEntry(
         HuggingFaceFileSystem.service,

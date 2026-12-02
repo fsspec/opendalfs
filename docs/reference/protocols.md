@@ -15,6 +15,7 @@ fsspec discovers these protocols when `opendalfs` is installed.
 | `opendal+webdav` | `webdav` | None (endpoint-scoped) |
 | `opendal+cos` | `cos` | Bucket |
 | `opendal+obs` | `obs` | Bucket |
+| `opendal+swift` | `swift` | Container |
 | `opendal+tos` | `tos` | Bucket |
 | `opendal+dropbox` | `dropbox` | None (account-scoped) |
 | `opendal+huggingface` | `huggingface` | Repository (`[datasets\|spaces\|models/]owner/repo[@rev]`) |
@@ -43,6 +44,7 @@ URLs in the current Python process.
 | `"webdav"` | `webdav` |
 | `"cos"` | `cos` |
 | `"obs"` | `obs` |
+| `"swift"` | `swift` |
 | `"tos"` | `tos`, `tosfs` |
 | `"dropbox"` | `dropbox` |
 | `"huggingface"` | `hf` |

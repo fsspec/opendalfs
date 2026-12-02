@@ -229,23 +229,24 @@ def _cloud_bucket_fs(
     *,
     env_options: dict[str, str],
     anonymous_default: bool = True,
+    authority: str = "bucket",
 ):
     prefix_env = f"OPENDAL_{service.upper()}"
     endpoint = os.getenv(f"{prefix_env}_ENDPOINT")
-    bucket = os.getenv(f"{prefix_env}_BUCKET")
+    bucket = os.getenv(f"{prefix_env}_{authority.upper()}")
     if not endpoint or not bucket:
         if _require_service(service, emulated=False):
             pytest.fail(
                 f"Required {service.upper()} service is unconfigured; "
-                f"set {prefix_env}_ENDPOINT and {prefix_env}_BUCKET"
+                f"set {prefix_env}_ENDPOINT and {prefix_env}_{authority.upper()}"
             )
         raise pytest.skip.Exception(
             f"{service.upper()} is unconfigured; "
-            f"set {prefix_env}_ENDPOINT and {prefix_env}_BUCKET"
+            f"set {prefix_env}_ENDPOINT and {prefix_env}_{authority.upper()}"
         )
 
     options: dict[str, Any] = {
-        "bucket": bucket,
+        authority: bucket,
         "endpoint": endpoint,
         "asynchronous": False,
     }
@@ -318,6 +319,17 @@ def tos_fs():
             "SECRET_ACCESS_KEY": "secret_access_key",
             "SECURITY_TOKEN": "security_token",
         },
+    )
+
+
+@pytest.fixture
+def swift_fs():
+    """Create the Swift adapter when OPENDAL_SWIFT_* env vars are configured."""
+    yield from _cloud_bucket_fs(
+        "swift",
+        env_options={"TOKEN": "token"},
+        anonymous_default=False,
+        authority="container",
     )
 
 

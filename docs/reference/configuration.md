@@ -74,11 +74,11 @@ installed `opendal+` protocols and native overrides.
 | Adapter | Input | Meaning or OpenDAL equivalent |
 | --- | --- | --- |
 | S3 | `key`, `secret`, `token` | `access_key_id`, `secret_access_key`, `session_token`, respectively |
-| S3, GCS, Azure Blob, OSS, WebDAV, COS, OBS, TOS, Hugging Face | `endpoint_url` | `endpoint` |
+| S3, GCS, Azure Blob, OSS, WebDAV, COS, OBS, Swift, TOS, Hugging Face | `endpoint_url` | `endpoint` |
 | S3 | `client_kwargs` | Accepts `endpoint_url` and `region_name`, mapped to `endpoint` and `region`. Other keys raise `ValueError`. |
 | S3, Azure Blob, OSS, OBS, TOS | `anon=True` | Defaults `skip_signature` to `"true"` |
 | S3 | `requester_pays=True` | Defaults `enable_request_payer` to `"true"` |
-| Alluxio, Google Drive, S3, OSS, WebDAV, COS, OBS, TOS, Dropbox, Hugging Face | `default_block_size` | `block_size` |
+| Alluxio, Google Drive, S3, OSS, WebDAV, COS, OBS, Swift, TOS, Dropbox, Hugging Face | `default_block_size` | `block_size` |
 | GCS | `token="anon"` | Defaults `skip_signature` to `"true"` |
 | OSS | `key`, `secret`, `token` | `access_key_id`, `access_key_secret`, `security_token`, respectively |
 | WebDAV | `base_url` | `endpoint` |
@@ -107,3 +107,15 @@ folder or shared-drive ID. The `gdrive-fsspec` authentication flows (`token`,
 `creds`, `auth_kwargs`, `access`) and scope selectors (`drive`, `root_file_id`,
 `spaces`) are not supported by this adapter. Use `opendal+gdrive:///Reports/file`
 for a path relative to `root`.
+
+### Swift account and container
+
+Set `endpoint` to the account storage URL (for example,
+`https://swift.example.org/v1/AUTH_project`) and pass `token` for authenticated
+access. Unlike swiftspec's host-and-account URLs, `opendal+swift://reports/daily.csv`
+selects the `reports` container at that endpoint. The native `swift://` override
+uses the same container-first form. Set `container="reports"` to pin the scope.
+
+To run the upstream fsspec open and pipe contracts against a disposable writable
+container, set `OPENDAL_SWIFT_ENDPOINT`, `OPENDAL_SWIFT_CONTAINER` and, when
+needed, `OPENDAL_SWIFT_TOKEN`. Then run `pytest tests/core/test_fsspec_abstract.py -k TestSwift`.
