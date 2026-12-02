@@ -17,6 +17,7 @@ from .errors import ServiceNotFoundError
 from .services import (
     AzBlobFileSystem,
     COSFileSystem,
+    DropboxFileSystem,
     GCSFileSystem,
     HuggingFaceFileSystem,
     OBSFileSystem,
@@ -28,6 +29,7 @@ from .services import (
 )
 from .services.azblob import OpendalAzBlobFileSystem
 from .services.cos import OpendalCOSFileSystem
+from .services.dropbox import OpendalDropboxFileSystem
 from .services.gcs import OpendalGCSFileSystem
 from .services.huggingface import OpendalHuggingFaceFileSystem
 from .services.obs import OpendalOBSFileSystem
@@ -102,6 +104,13 @@ _BUILTIN_SERVICES = (
         TOSFileSystem.protocol,
         OpendalTOSFileSystem,
         TOSFileSystem,
+    ),
+    _ServiceEntry(
+        DropboxFileSystem.service,
+        OpendalDropboxFileSystem.protocol,
+        (DropboxFileSystem.protocol,),
+        OpendalDropboxFileSystem,
+        DropboxFileSystem,
     ),
     _ServiceEntry(
         HuggingFaceFileSystem.service,

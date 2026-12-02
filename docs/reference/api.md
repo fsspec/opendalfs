@@ -35,6 +35,8 @@ options.
 
 .. autoclass:: opendalfs.TOSFileSystem
 
+.. autoclass:: opendalfs.DropboxFileSystem
+
 .. autoclass:: opendalfs.HuggingFaceFileSystem
 ````
 

@@ -14,10 +14,16 @@ fsspec discovers these protocols when `opendalfs` is installed.
 | `opendal+cos` | `cos` | Bucket |
 | `opendal+obs` | `obs` | Bucket |
 | `opendal+tos` | `tos` | Bucket |
+| `opendal+dropbox` | `dropbox` | None (account-scoped) |
 | `opendal+huggingface` | `huggingface` | Repository (`[datasets\|spaces\|models/]owner/repo[@rev]`) |
 
 The prefixed protocols coexist with native registrations such as the
 `s3fs` implementation of `s3://`.
+
+Dropbox paths are account-scoped and start at the account root, so the URL
+carries no authority. Use three slashes so the leading path separator
+reaches OpenDAL: `opendal+dropbox:///Documents/report.pdf` reads
+`/Documents/report.pdf` from the account root.
 
 ## Native protocol overrides
 
@@ -34,6 +40,7 @@ URLs in the current Python process.
 | `"cos"` | `cos` |
 | `"obs"` | `obs` |
 | `"tos"` | `tos`, `tosfs` |
+| `"dropbox"` | `dropbox` |
 | `"huggingface"` | `hf` |
 
 Pass a service name to override all its aliases, or pass an individual alias
