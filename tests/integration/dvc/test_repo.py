@@ -17,11 +17,13 @@ import types
 from pathlib import Path
 from typing import Any
 
-import dvc.api
-from dvc.fs import DVCFileSystem
-from dvc.repo import Repo
+import pytest
 from dvc_objects.fs import known_implementations
 from dvc_objects.fs.base import ObjectFileSystem
+
+dvc_api = pytest.importorskip("dvc.api")
+dvc_fs_mod = pytest.importorskip("dvc.fs")
+dvc_repo = pytest.importorskip("dvc.repo")
 
 
 def _register_dvc_s3_bridge(monkeypatch, backing_fs, remote_prefix: str):
@@ -61,8 +63,8 @@ def _register_dvc_s3_bridge(monkeypatch, backing_fs, remote_prefix: str):
     return OpendalDVCFileSystem
 
 
-def _init_repo_with_remote(repo_dir: Path, remote_url: str) -> Repo:
-    repo = Repo.init(str(repo_dir), no_scm=True)
+def _init_repo_with_remote(repo_dir: Path, remote_url: str) -> Any:
+    repo = dvc_repo.Repo.init(str(repo_dir), no_scm=True)
     with repo.config.edit() as conf:
         conf["core"]["remote"] = "storage"
         conf["remote"]["storage"] = {
@@ -115,10 +117,10 @@ def test_dvc_full_lifecycle_add_push_status_fetch_pull_api_and_gc(
 
     # 4. Stream directly from remote via `dvc.api.open` and `DVCFileSystem` without cache.
     shutil.rmtree(repo_dir / ".dvc" / "cache")
-    with dvc.api.open("dataset/nested/b.txt", repo=str(repo_dir)) as stream:
+    with dvc_api.open("dataset/nested/b.txt", repo=str(repo_dir)) as stream:
         assert stream.read() == "beta\n"
 
-    dvc_fs = DVCFileSystem(url=str(repo_dir))
+    dvc_fs = dvc_fs_mod.DVCFileSystem(url=str(repo_dir))
     assert dvc_fs.cat_file("metrics.json") == b'{"acc": 0.91}\n'
 
     # 5. Restore local cache, update tracked file, re-push, and verify cloud GC.
@@ -173,7 +175,7 @@ def test_dvc_import_url_get_url_and_prefix_find(
 
     # Verify `dvc get-url` and `dvc import-url` directly from the opendalfs-backed URL.
     downloaded = tmp_path / "downloaded.txt"
-    Repo.get_url("s3://ext-bucket/raw/notes.txt", out=str(downloaded))
+    dvc_repo.Repo.get_url("s3://ext-bucket/raw/notes.txt", out=str(downloaded))
     assert downloaded.read_bytes() == b"external-data"
 
     repo_dir = tmp_path / "import-repo"
