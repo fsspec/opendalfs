@@ -700,18 +700,41 @@ class OpendalFileSystem(AsyncFileSystem):
             raise _to_os_error(err, path) from err
         return entries, root_info
 
-    async def _find(self, path, maxdepth=None, withdirs=False, detail=False, **kwargs):
+    @staticmethod
+    def _filter_find_prefix(
+        path_prefix: str, operator_path: str, prefix: str, result: Any
+    ) -> Any:
+        if not prefix:
+            return result
+        base = path_prefix + operator_path
+        if base and not base.endswith("/"):
+            base += "/"
+        target = base + prefix
+        if isinstance(result, dict):
+            return {k: v for k, v in result.items() if k.startswith(target)}
+        return [name for name in result if name.startswith(target)]
+
+    async def _find(
+        self,
+        path,
+        maxdepth=None,
+        withdirs=False,
+        detail=False,
+        prefix: str = "",
+        **kwargs,
+    ):
         handle, operator_path = self._resolve_operator(path)
+        path_prefix = self._path_prefix(path)
         if maxdepth is not None or not handle.async_op.capability().list_with_recursive:
-            return await super()._find(
+            found = await super()._find(
                 path, maxdepth=maxdepth, withdirs=withdirs, detail=detail, **kwargs
             )
+            return self._filter_find_prefix(path_prefix, operator_path, prefix, found)
 
-        prefix = self._path_prefix(path)
-        root = (prefix + operator_path).rstrip("/")
+        root = (path_prefix + operator_path).rstrip("/")
         generation = self._cache_generation
         entries, root_info = await self._list_recursive(
-            handle, path, operator_path, prefix, root
+            handle, path, operator_path, path_prefix, root
         )
 
         if not entries and root_info is None:
@@ -721,10 +744,13 @@ class OpendalFileSystem(AsyncFileSystem):
                 except FileNotFoundError:
                     return {} if detail else []
                 if info["type"] != "directory":
-                    return {info["name"]: info} if detail else [info["name"]]
+                    result = {info["name"]: info} if detail else [info["name"]]
+                    return self._filter_find_prefix(
+                        path_prefix, operator_path, prefix, result
+                    )
                 root_info = info
             self._cache_listing(root, [], generation)
-            if withdirs and root:
+            if withdirs and root and not prefix:
                 out = {
                     root: root_info or {"name": root, "size": 0, "type": "directory"}
                 }
@@ -746,7 +772,8 @@ class OpendalFileSystem(AsyncFileSystem):
                 out[info["name"]] = info
 
         names = sorted(out)
-        return {name: out[name] for name in names} if detail else names
+        result = {name: out[name] for name in names} if detail else names
+        return self._filter_find_prefix(path_prefix, operator_path, prefix, result)
 
     async def _get_file(
         self,

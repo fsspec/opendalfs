@@ -49,6 +49,8 @@ jobs:
         include:
           - name: Airflow
             group: integration-airflow
+          - name: DVC
+            group: integration-dvc
           - name: Kerchunk
             group: integration-kerchunk
           - name: Prefect

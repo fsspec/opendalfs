@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [default, airflow, kerchunk, prefect, rechunker, torchdata, xarray, zarr]
+        suite: [default, airflow, dvc, kerchunk, prefect, rechunker, torchdata, xarray, zarr]
     env:
       OPENDALFS_REQUIRE_SERVICES: '1'
       SUITE: ${{ matrix.suite }}
@@ -48,7 +48,7 @@ jobs:
         if: matrix.suite == 'default'
         run: >-
           uv run --locked pytest -q tests/core tests/integration
-          --ignore=tests/integration/{airflow,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
+          --ignore=tests/integration/{airflow,dvc,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
       - name: Run optional downstream suite
         if: matrix.suite != 'default'
         run: uv run --locked --group "integration-$SUITE" pytest -q "tests/integration/$SUITE"

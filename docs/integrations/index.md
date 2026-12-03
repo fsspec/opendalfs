@@ -37,6 +37,7 @@ integration suite.
 | {doc}`huggingface-datasets` | URL | JSON dataset loading |
 | {doc}`pytorch-lightning` | URL | Checkpoint save and restore |
 | {doc}`torchdata` | URL | File listing and opening data pipes |
+| {doc}`dvc` | `ObjectFileSystem` bridge | `add`, `push`, `pull`, `status`, `import-url`, `gc`, `dvc.api` |
 | {doc}`dvc-objects` | filesystem | `find`, `walk`, `put`, and `get` |
 
 ## Workflows, catalogs, and archives
@@ -67,6 +68,7 @@ rechunker
 huggingface-datasets
 pytorch-lightning
 torchdata
+dvc
 dvc-objects
 airflow
 prefect

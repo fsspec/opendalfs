@@ -76,7 +76,7 @@ jobs:
       - name: Run unit tests
         run: >-
           just unit
-          --ignore=tests/integration/{airflow,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
+          --ignore=tests/integration/{airflow,dvc,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
 
   latest-contract:
     name: Contract (latest fsspec)
@@ -131,7 +131,7 @@ jobs:
       - name: Run integration tests
         run: >-
           just integration
-          --ignore=tests/integration/{airflow,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
+          --ignore=tests/integration/{airflow,dvc,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
 
   integration-gcs:
     name: GCS integration (fake-gcs-server)
@@ -157,7 +157,7 @@ jobs:
       - name: Run GCS integration tests
         run: >-
           just integration-gcs
-          --ignore=tests/integration/{airflow,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
+          --ignore=tests/integration/{airflow,dvc,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
 
   integration-azblob:
     name: AzBlob integration (Azurite)
@@ -183,7 +183,7 @@ jobs:
       - name: Run AzBlob integration tests
         run: >-
           just integration-azblob
-          --ignore=tests/integration/{airflow,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
+          --ignore=tests/integration/{airflow,dvc,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
 
   integration-webdav:
     name: WebDAV integration (nginx-webdav)
@@ -209,7 +209,7 @@ jobs:
       - name: Run WebDAV integration tests
         run: >-
           just integration-webdav
-          --ignore=tests/integration/{airflow,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
+          --ignore=tests/integration/{airflow,dvc,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
 
   downstream-integration:
     name: Downstream integration (${{ matrix.name }})
@@ -221,6 +221,9 @@ jobs:
           - name: Airflow
             group: integration-airflow
             tests: tests/integration/airflow
+          - name: DVC
+            group: integration-dvc
+            tests: tests/integration/dvc
           - name: Kerchunk
             group: integration-kerchunk
             tests: tests/integration/kerchunk

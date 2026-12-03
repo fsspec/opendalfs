@@ -260,3 +260,13 @@ def test_recursive_find_populates_dircache_and_handles_edge_cases(any_fs):
     assert any_fs.find("tree/does-not-exist") == []
     assert any_fs.find("tree/does-not-exist", detail=True) == {}
     assert any_fs.find("tree/a.txt/") == ["tree/a.txt"]
+
+    assert any_fs.find("tree", prefix="a") == ["tree/a.txt"]
+    assert any_fs.find("tree", prefix="sub") == ["tree/sub/deep/c.txt"]
+    assert any_fs.find("tree", prefix="sub", withdirs=True) == [
+        "tree/sub",
+        "tree/sub/deep",
+        "tree/sub/deep/c.txt",
+    ]
+    assert list(any_fs.find("tree", prefix="a", detail=True)) == ["tree/a.txt"]
+    assert any_fs.find("tree", prefix="missing") == []
