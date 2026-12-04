@@ -26,10 +26,11 @@ dvc_fs_mod = pytest.importorskip("dvc.fs")
 dvc_repo = pytest.importorskip("dvc.repo")
 
 
-def _register_dvc_s3_bridge(monkeypatch, backing_fs, remote_prefix: str):
+def _register_dvc_s3_bridge(
+    monkeypatch, backing_fs, remote_prefix: str, *, checksum_param: str = "md5"
+):
     """Route DVC's built-in ``s3://`` remote scheme to ``backing_fs``."""
     base = remote_prefix.rstrip("/")
-    checksum_param = "md5" if backing_fs.scheme in {"memory", "fs"} else "etag"
 
     class OpendalDVCFileSystem(ObjectFileSystem):
         protocol = "s3"
@@ -144,13 +145,18 @@ def test_dvc_import_url_get_url_and_prefix_find(
     tmp_path, monkeypatch, opendal_fs, opendal_root
 ):
     remote_prefix = f"{opendal_root}/dvc-ext"
-    dvc_fs_cls = _register_dvc_s3_bridge(monkeypatch, opendal_fs, remote_prefix)
 
     # Seed external objects on opendalfs for `import-url` / `get-url` and prefix `find`.
-    opendal_fs.pipe_file(f"{remote_prefix}/ext-bucket/raw/notes.txt", b"external-data")
+    notes_path = f"{remote_prefix}/ext-bucket/raw/notes.txt"
+    opendal_fs.pipe_file(notes_path, b"external-data")
     opendal_fs.pipe_file(f"{remote_prefix}/ext-bucket/odb/ab/c111", b"one")
     opendal_fs.pipe_file(f"{remote_prefix}/ext-bucket/odb/ab/d222", b"two")
     opendal_fs.pipe_file(f"{remote_prefix}/ext-bucket/odb/ac/c333", b"three")
+
+    checksum_param = "etag" if opendal_fs.info(notes_path).get("etag") else "md5"
+    dvc_fs_cls = _register_dvc_s3_bridge(
+        monkeypatch, opendal_fs, remote_prefix, checksum_param=checksum_param
+    )
 
     # Verify ObjectFileSystem.find(prefix=True) for both single and batched async paths.
     wrapped = dvc_fs_cls()
