@@ -36,8 +36,8 @@ storage = MemoryFileSystem(skip_instance_cache=True)
 
 class OpendalDVCFileSystem(ObjectFileSystem):
     protocol = "s3"
-    # Use "etag" for object stores that return ETags (S3, GCS, Azure Blob, ...),
-    # or "md5" for backends without ETags such as memory and local fs.
+    # Use "etag" for backends whose OpenDAL metadata exposes an ETag (S3, GCS,
+    # Azure Blob, ...), or "md5" for backends that do not (memory, fs, webdav).
     PARAM_CHECKSUM = "md5"
 
     def __init__(self, fs=None, **kwargs):
