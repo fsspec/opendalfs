@@ -3586,7 +3586,6 @@ dev = [
     { name = "datasets" },
     { name = "duckdb" },
     { name = "dvc-objects" },
-    { name = "intake" },
     { name = "lightning" },
     { name = "myst-parser" },
     { name = "numpydoc" },
@@ -3621,7 +3620,6 @@ docs-examples = [
     { name = "datasets" },
     { name = "duckdb" },
     { name = "dvc-objects" },
-    { name = "intake" },
     { name = "lightning" },
     { name = "pandas" },
     { name = "polars" },
@@ -3639,6 +3637,9 @@ integration-airflow = [
 ]
 integration-dvc = [
     { name = "dvc", marker = "python_full_version < '3.15' or (extra == 'group-9-opendalfs-docs-examples' and extra == 'group-9-opendalfs-integration-rechunker') or (extra == 'group-9-opendalfs-integration-airflow' and extra == 'group-9-opendalfs-integration-prefect') or (extra == 'group-9-opendalfs-integration-kerchunk' and extra == 'group-9-opendalfs-integration-rechunker') or (extra == 'group-9-opendalfs-integration-rechunker' and extra == 'group-9-opendalfs-integration-xarray') or (extra == 'group-9-opendalfs-integration-rechunker' and extra == 'group-9-opendalfs-integration-zarr')" },
+]
+integration-intake = [
+    { name = "intake" },
 ]
 integration-kerchunk = [
     { name = "h5netcdf" },
@@ -3666,7 +3667,6 @@ test = [
     { name = "datasets" },
     { name = "duckdb" },
     { name = "dvc-objects" },
-    { name = "intake" },
     { name = "lightning" },
     { name = "pandas" },
     { name = "polars" },
@@ -3696,7 +3696,6 @@ dev = [
     { name = "datasets", specifier = "==5.0.1" },
     { name = "duckdb", specifier = ">=1.4.0" },
     { name = "dvc-objects", specifier = "==5.2.0" },
-    { name = "intake", specifier = "==2.0.9" },
     { name = "lightning", specifier = "==2.6.6" },
     { name = "myst-parser", specifier = ">=4.0.1" },
     { name = "numpydoc", specifier = ">=1.9.0" },
@@ -3731,7 +3730,6 @@ docs-examples = [
     { name = "datasets", specifier = "==5.0.1" },
     { name = "duckdb", specifier = ">=1.4.0" },
     { name = "dvc-objects", specifier = "==5.2.0" },
-    { name = "intake", specifier = "==2.0.9" },
     { name = "lightning", specifier = "==2.6.6" },
     { name = "pandas", specifier = "==3.0.5" },
     { name = "polars", specifier = ">=1.30.0" },
@@ -3746,6 +3744,7 @@ docs-examples = [
 ]
 integration-airflow = [{ name = "apache-airflow-task-sdk", marker = "python_full_version < '3.15'", specifier = "==1.3.2" }]
 integration-dvc = [{ name = "dvc", marker = "python_full_version < '3.15'", specifier = "==3.67.1" }]
+integration-intake = [{ name = "intake", specifier = "==2.0.9" }]
 integration-kerchunk = [
     { name = "h5netcdf", specifier = ">=1.6.4" },
     { name = "kerchunk", extras = ["hdf"], specifier = "==0.2.10" },
@@ -3764,7 +3763,6 @@ test = [
     { name = "datasets", specifier = "==5.0.1" },
     { name = "duckdb", specifier = ">=1.4.0" },
     { name = "dvc-objects", specifier = "==5.2.0" },
-    { name = "intake", specifier = "==2.0.9" },
     { name = "lightning", specifier = "==2.6.6" },
     { name = "pandas", specifier = "==3.0.5" },
     { name = "polars", specifier = ">=1.30.0" },

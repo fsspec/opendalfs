@@ -64,9 +64,14 @@ jobs:
             echo "Dependabot alerts API unavailable ($(tr '\n' ' ' < /tmp/dependabot.err)); checking uv.lock advisories."
           fi
 
+          no_group_args=()
+          while IFS= read -r group; do
+            [ -n "$group" ] && no_group_args+=(--no-group "$group")
+          done < <(python3 -c 'import tomllib; print("\n".join(tomllib.load(open("pyproject.toml", "rb")).get("dependency-groups", {})))')
+
           uv_audit_found=false
           set +e
-          uv audit --locked --preview-features audit >/tmp/uv-audit.out 2>&1
+          uv audit --locked "${no_group_args[@]}" --preview-features audit >/tmp/uv-audit.out 2>&1
           rc=$?
           set -e
           if [ "$rc" -eq 1 ]; then
@@ -167,10 +172,12 @@ jobs:
           delivery-key: ${{ github.event_name != 'workflow_run' && format('security-bump:{0}', github.run_id) || '' }}
           checks: |
             just check
-            just unit --ignore=tests/integration/airflow --ignore=tests/integration/kerchunk --ignore=tests/integration/prefect --ignore=tests/integration/rechunker --ignore=tests/integration/torchdata --ignore=tests/integration/xarray --ignore=tests/integration/zarr
+            just unit --ignore=tests/integration/airflow --ignore=tests/integration/dvc --ignore=tests/integration/intake --ignore=tests/integration/kerchunk --ignore=tests/integration/prefect --ignore=tests/integration/rechunker --ignore=tests/integration/torchdata --ignore=tests/integration/xarray --ignore=tests/integration/zarr
           instruction: >-
-            Security remediation only: inspect open Dependabot alerts (when available) and `uv audit --locked --preview-features audit`;
-            skip routine upgrades and stop if no confirmed security advisory applies. Closed alerts only reconcile tracked remediation.
+            Security remediation only: follow SECURITY.md. Inspect open Dependabot alerts (when available) and `uv audit --locked --preview-features audit`;
+            prioritize runtime dependencies (`fsspec`, `opendal`). Skip routine upgrades and stop if no confirmed security advisory with a real upstream fix applies;
+            do not bump to unpatched releases to bypass advisory ranges, and do not open blocked-update issues for unpatched test/integration dependency-group advisories.
+            Closed alerts only reconcile tracked remediation.
             For failed CI, verify the supplied security dependency PR's current head and failed checks; make only necessary repairs on its existing branch without force-push.
             Use uv, preserve pyproject.toml constraints, `[tool.uv] conflicts`, and pinning style, and keep manifest/lock changes strictly scoped to the security fix.
             Reuse matching PRs; publish new candidates as concise English drafts on `deps/landing-*` branches with Conventional Commit titles and advisory/version/check evidence.

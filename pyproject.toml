@@ -78,7 +78,6 @@ test = [
     "datasets==5.0.1",
     "duckdb>=1.4.0",
     "dvc-objects==5.2.0",
-    "intake==2.0.9",
     "lightning==2.6.6",
     "pandas==3.0.5",
     "polars>=1.30.0",
@@ -115,6 +114,9 @@ integration-airflow = [
 ]
 integration-dvc = [
     "dvc==3.67.1; python_version < '3.15'",
+]
+integration-intake = [
+    "intake==2.0.9",
 ]
 integration-torchdata = [
     "torchdata==0.9.0; python_version < '3.13'",

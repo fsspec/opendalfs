@@ -1,9 +1,11 @@
 """Intake catalog coverage adapted from Intake 2.0.9 CSV tests."""
 
 import fsspec
-import intake
 import pandas as pd
 import pandas.testing as tm
+import pytest
+
+intake = pytest.importorskip("intake", minversion="2.0.9")
 
 
 def test_catalog_reads_csv_from_opendal(opendal_url):
