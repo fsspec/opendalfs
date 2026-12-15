@@ -1,3 +1,5 @@
+<!-- docs-example-group: integration-intake -->
+
 # Intake
 
 Intake catalogs can point to data using `opendal+` URLs, including paths

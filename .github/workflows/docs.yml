@@ -51,6 +51,8 @@ jobs:
             group: integration-airflow
           - name: DVC
             group: integration-dvc
+          - name: Intake
+            group: integration-intake
           - name: Kerchunk
             group: integration-kerchunk
           - name: Prefect
