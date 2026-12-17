@@ -18,12 +18,13 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: '3.12'
-      - run: uv sync --locked --dev
-      # Exercise current releases without changing the supported pins or lockfile.
-      - run: uv pip install --upgrade fsspec s3fs opendal pytest-timeout
+      # Resolve latest releases within pyproject.toml bounds without modifying the committed lockfile.
+      - run: uv sync --dev --upgrade-package fsspec --upgrade-package s3fs --upgrade-package opendal
       - run: uv pip show fsspec s3fs opendal
       - run: docker compose up -d --wait
-      - run: uv run --no-sync pytest -v --tb=short --timeout=60 --timeout-method=thread tests/core
+      - run: >-
+          uv run --no-sync --with pytest-timeout
+          python -X faulthandler -m pytest -v --tb=short --timeout=60 --timeout-method=thread tests/core
         env:
           OPENDALFS_REQUIRE_SERVICES: '1'
 
