@@ -58,7 +58,7 @@ integration-azblob *args:
     docker compose up -d --wait azurite
     OPENDALFS_REQUIRE_SERVICES=azblob uv run pytest -v -k "azblob" "$@"
 
-# Run WebDAV tests with a managed nginx-webdav server.
+# Run WebDAV tests with a managed Apache mod_dav server.
 integration-webdav *args:
     #!/usr/bin/env bash
     set -euo pipefail

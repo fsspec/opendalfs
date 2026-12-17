@@ -186,7 +186,7 @@ jobs:
           --ignore=tests/integration/{airflow,dvc,intake,kerchunk,prefect,rechunker,torchdata,xarray,zarr}
 
   integration-webdav:
-    name: WebDAV integration (nginx-webdav)
+    name: WebDAV integration (Apache mod_dav)
     runs-on: ubuntu-24.04
 
     steps:
