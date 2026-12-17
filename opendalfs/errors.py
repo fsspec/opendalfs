@@ -39,6 +39,7 @@ _ERROR_NUMBERS: dict[type[Exception], int] = {
     exceptions.ConditionNotMatch: errno.EINVAL,
     exceptions.RangeNotSatisfied: errno.EINVAL,
     exceptions.RateLimited: errno.EBUSY,
+    exceptions.ChecksumMismatch: errno.EIO,
 }
 
 _OPENDAL_ERRORS: tuple[type[Exception], ...] = (

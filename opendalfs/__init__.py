@@ -6,7 +6,6 @@ from ._registry import (
     register_service,
 )
 from .services import (
-    AlluxioFileSystem,
     AzBlobFileSystem,
     COSFileSystem,
     DropboxFileSystem,
@@ -27,7 +26,6 @@ from .services import (
 )
 
 __all__ = [
-    "AlluxioFileSystem",
     "AzBlobFileSystem",
     "COSFileSystem",
     "DropboxFileSystem",

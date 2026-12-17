@@ -58,7 +58,7 @@ with override_protocols("s3"):
 ## Services and integrations
 
 - **Built-in protocols**: S3, GCS, Azure Blob, OSS, COS, OBS, TOS, OpenStack
-  Swift, WebDAV, Dropbox, Google Drive, Alluxio, Hugging Face Hub, IPFS/IPNS,
+  Swift, WebDAV, Dropbox, Google Drive, Hugging Face Hub, IPFS/IPNS,
   plus any OpenDAL backend via `opendal://` (`scheme=...`) or
   `register_service()`. See [Services and protocols](https://opendalfs.readthedocs.io/en/latest/reference/protocols.html).
 - **Integrations**: Works with DuckDB, Polars, Pandas, Dask, PyArrow, Xarray,

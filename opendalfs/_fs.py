@@ -806,6 +806,11 @@ class OpendalFileSystem(AsyncFileSystem):
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, rpath) from err
 
+    def _needs_exclusive_precheck(self, if_not_exists: bool | None) -> bool:
+        # OpenDAL >=0.48 advertises write_with_if_not_exists for WebDAV via
+        # If-None-Match: *, which servers such as nginx silently ignore on PUT.
+        return not if_not_exists or self.scheme == "webdav"
+
     async def _put_file(
         self,
         lpath,
@@ -824,7 +829,11 @@ class OpendalFileSystem(AsyncFileSystem):
 
         exclusive = mode == "create"
         if_not_exists = _if_not_exists(handle.async_op, exclusive)
-        if exclusive and not if_not_exists and await self._exists(rpath, refresh=True):
+        if (
+            exclusive
+            and self._needs_exclusive_precheck(if_not_exists)
+            and await self._exists(rpath, refresh=True)
+        ):
             raise FileExistsError(rpath)
 
         callback.set_size(os.path.getsize(lpath))
@@ -858,7 +867,11 @@ class OpendalFileSystem(AsyncFileSystem):
         exclusive = mode == "create"
         handle, operator_path = self._resolve_operator(path)
         if_not_exists = _if_not_exists(handle.async_op, exclusive)
-        if exclusive and not if_not_exists and await self._exists(path):
+        if (
+            exclusive
+            and self._needs_exclusive_precheck(if_not_exists)
+            and await self._exists(path)
+        ):
             raise FileExistsError(path)
         try:
             await handle.async_op.write(

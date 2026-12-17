@@ -26,7 +26,7 @@ classifiers = [
 requires-python = ">=3.12,<4.0"
 dependencies = [
     "fsspec>=2024.2.0",
-    "opendal>=0.47.9,<0.48",
+    "opendal>=0.48.0,<0.49",
 ]
 
 [project.urls]
@@ -38,7 +38,6 @@ Changelog = "https://github.com/fsspec/opendalfs/releases"
 
 [project.entry-points."fsspec.specs"]
 "opendal" = "opendalfs:OpendalFileSystem"
-"opendal+alluxio" = "opendalfs.services.alluxio:OpendalAlluxioFileSystem"
 "opendal+s3" = "opendalfs.services.s3:OpendalS3FileSystem"
 "opendal+fs" = "opendalfs.services.fs:OpendalLocalFileSystem"
 "opendal+gdrive" = "opendalfs.services.gdrive:OpendalGDriveFileSystem"
