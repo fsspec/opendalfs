@@ -10,7 +10,7 @@ myst:
 
 ## Installed protocols
 
-Installing `opendalfs` registers 17 built-in OpenDAL services (dedicated
+Installing `opendalfs` registers 16 built-in OpenDAL services (dedicated
 `opendal+<service>` protocols, plus `opendal+https`) and the generic `opendal`
 protocol with fsspec.
 
@@ -27,7 +27,6 @@ protocol with fsspec.
 | `opendal+webdav` | `webdav` | `opendal+webdav:///<path>` |
 | `opendal+dropbox` | `dropbox` | `opendal+dropbox:///<path>` |
 | `opendal+gdrive` | `gdrive` | `opendal+gdrive:///<path>` |
-| `opendal+alluxio` | `alluxio` | `opendal+alluxio:///<path>` |
 | `opendal+huggingface` | `hf` | `opendal+huggingface://[datasets\|spaces\|models/]owner/repo[@rev]/<path>` |
 | `opendal+ipfs` | `ipfs`, `ipns` | `opendal+ipfs://<cid>/<path>` or `ipns://<name>/<path>` |
 | `opendal+http`, `opendal+https` | `http`, `https` | `opendal+https://<host>/<path>` (`endpoint=` for pinned scope) |
@@ -74,9 +73,6 @@ authority:
 
 ## Service notes
 
-- **Alluxio**: Connects to an Alluxio REST proxy via `endpoint` (e.g.
-  `http://localhost:39999`) with an optional `root`. Native override binds
-  `alluxio://` only.
 - **Dropbox**: Accepts `access_token` (or alias `token`), or `refresh_token`
   with `client_id` and `client_secret` (set at most one token mode).
 - **Google Drive**: Accepts OAuth `access_token`, or `refresh_token` with

@@ -49,11 +49,38 @@ services:
       retries: 30
 
   webdav:
-    image: docker.io/dgraziotin/nginx-webdav-nononsense@sha256:b7f33602206bde18da6c008591d055afd27972d11bd8cfc4ebd3aa96ecae0e4f
+    image: docker.io/library/httpd:2.4.72
     ports:
       - "8088:80"
+    command:
+      - sh
+      - -c
+      - |
+        rm -rf /usr/local/apache2/htdocs/*
+        mkdir -p /usr/local/apache2/var /usr/local/apache2/htdocs
+        chmod 0777 /usr/local/apache2/var /usr/local/apache2/htdocs
+        cat >> /usr/local/apache2/conf/httpd.conf <<'EOF'
+        ServerName localhost
+        LoadModule dav_module modules/mod_dav.so
+        LoadModule dav_fs_module modules/mod_dav_fs.so
+        DavLockDB /usr/local/apache2/var/DavLock
+        DavDepthInfinity On
+        <Directory "/usr/local/apache2/htdocs">
+            Dav On
+            DirectoryIndex disabled
+            AllowOverride None
+            Require all granted
+        </Directory>
+        EOF
+        exec httpd-foreground
     healthcheck:
-      test: ["CMD", "curl", "-sf", "-X", "PROPFIND", "-H", "Depth: 0", "http://127.0.0.1/"]
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/80 && printf 'PROPFIND / HTTP/1.1\\r\\nHost: localhost\\r\\nDepth: 0\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '207' <&3",
+        ]
       interval: 2s
       timeout: 5s
       retries: 30

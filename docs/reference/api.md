@@ -25,8 +25,6 @@ service-specific option preparation. See {doc}`protocols` for path rules and
 
 .. autoclass:: opendalfs.GCSFileSystem
 
-.. autoclass:: opendalfs.AlluxioFileSystem
-
 .. autoclass:: opendalfs.AzBlobFileSystem
 
 .. autoclass:: opendalfs.OSSFileSystem

@@ -88,7 +88,7 @@ class _OSSFixtures(_OpendalFixtures):
 
 
 class _WebDAVFixtures(_OpendalFixtures):
-    """Configure the OpenDAL WebDAV backend against nginx-webdav for acceptance tests."""
+    """Configure the OpenDAL WebDAV backend against Apache mod_dav for acceptance tests."""
 
     @pytest.fixture
     def fs_path(self):
