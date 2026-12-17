@@ -217,6 +217,9 @@ def webdav_fs(webdav_server, webdav_config):
     fs = get_service("opendal+webdav")(
         endpoint=webdav_config.endpoint,
         root=root,
+        # nginx-webdav rejects PROPFIND Depth: infinity (403); opt out so
+        # OpenDAL >=0.48 uses Depth: 1 traversal instead of retrying 403s.
+        disable_depth_infinity="true",
         asynchronous=False,
         skip_instance_cache=True,
     )
