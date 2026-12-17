@@ -203,6 +203,7 @@ def test_webdav_override_and_roundtrip(webdav_fs):
     options = {
         "base_url": webdav_fs.storage_options["endpoint"],
         "root": webdav_fs.storage_options["root"],
+        "disable_depth_infinity": True,
         "default_block_size": 4096,
     }
     with override_protocols("webdav"):

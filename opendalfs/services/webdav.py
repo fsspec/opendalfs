@@ -29,6 +29,10 @@ class WebDAVFileSystem(ServiceFileSystem):
                 if name in prepared and prepared[name] != value:
                     raise ValueError(f"Conflicting values for 'auth' and {name!r}")
                 prepared[name] = value
+
+        for option in ("disable_depth_infinity", "disable_create_dir"):
+            if option in prepared and isinstance(prepared[option], bool):
+                prepared[option] = "true" if prepared[option] else "false"
         return prepared
 
 
