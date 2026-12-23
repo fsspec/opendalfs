@@ -1,0 +1,164 @@
+"""Tests for structured context/layers configuration and OpenDAL URIs."""
+
+from __future__ import annotations
+
+import http.server
+import pickle
+import threading
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Any, cast
+
+import fsspec
+import pytest
+from fsspec.spec import AbstractFileSystem
+from opendal.config import (
+    ContextConfig,
+    HttpContextConfig,
+    RetryLayerConfig,
+    TimeoutLayerConfig,
+)
+from opendal.exceptions import Unexpected
+
+from opendalfs import HTTPFileSystem, OpendalFileSystem, S3FileSystem, from_uri
+
+
+@dataclass
+class _ServerState:
+    hits: int = 0
+    user_agents: list[str | None] = field(default_factory=list)
+
+
+def _start_flaky_http_server(
+    *, fail_times: int = 1
+) -> tuple[http.server.ThreadingHTTPServer, str, _ServerState]:
+    state = _ServerState()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            state.hits += 1
+            state.user_agents.append(self.headers.get("User-Agent"))
+            if state.hits <= fail_times:
+                self.send_response(503)
+                self.end_headers()
+                return
+            body = b"recovered"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}", state
+
+
+def test_no_implicit_layers_by_default_and_explicit_layers_apply():
+    server, endpoint, state = _start_flaky_http_server(fail_times=1)
+    try:
+        plain = OpendalFileSystem("http", endpoint=endpoint, skip_instance_cache=True)
+        with pytest.raises(Unexpected):
+            plain.cat_file("hello.txt")
+        assert state.hits == 1
+
+        state.hits = 0
+        with_layers = HTTPFileSystem(
+            endpoint=endpoint,
+            skip_instance_cache=True,
+            layers=[
+                TimeoutLayerConfig(name="timeout", timeout=timedelta(seconds=5)),
+                RetryLayerConfig(
+                    name="retry",
+                    max_times=2,
+                    min_delay=timedelta(milliseconds=1),
+                ),
+            ],
+        )
+        assert with_layers.cat_file("hello.txt") == b"recovered"
+        assert state.hits == 2
+
+        state.hits = 0
+        restored = pickle.loads(pickle.dumps(with_layers))  # noqa: S301
+        assert restored.cat_file("hello.txt") == b"recovered"
+        assert state.hits == 2
+    finally:
+        server.shutdown()
+
+
+def test_structured_context_works_with_url_to_fs_and_lazy_adapters():
+    server, endpoint, state = _start_flaky_http_server(fail_times=0)
+    try:
+        ctx = ContextConfig(http=HttpContextConfig(user_agent="opendalfs-test/1.0"))
+        fs, path = fsspec.core.url_to_fs(
+            f"opendal+http://{endpoint.removeprefix('http://')}/hello.txt",
+            context=ctx,
+            skip_instance_cache=True,
+        )
+        assert fs.cat_file(path) == b"recovered"
+        restored = pickle.loads(pickle.dumps(fs))  # noqa: S301
+        assert restored.cat_file(path) == b"recovered"
+        assert state.user_agents == ["opendalfs-test/1.0", "opendalfs-test/1.0"]
+    finally:
+        server.shutdown()
+
+
+def test_uri_construction_overrides_and_serialization():
+    mem = from_uri("memory:///workspace", skip_instance_cache=True)
+    assert type(mem) is OpendalFileSystem
+    mem.pipe_file("nested/data.txt", b"hello")
+    assert mem.cat_file("nested/data.txt") == b"hello"
+
+    server, endpoint, state = _start_flaky_http_server(fail_times=1)
+    try:
+        # URI directly passed to OpendalFileSystem or from_uri(), with query overrides.
+        uri = f"{endpoint}?context.http.user_agent=from-uri&layers=retry&layer.retry.max_times=0"
+        overrides: dict[str, Any] = {
+            "context.http.user_agent": "from-override",
+            "layer.retry.max_times": "2",
+            "layer.retry.min_delay": "1ms",
+            "skip_instance_cache": True,
+        }
+        direct = OpendalFileSystem(uri, **overrides)
+        via_factory = from_uri(uri, **overrides)
+        for instance in (
+            direct,
+            via_factory,
+            pickle.loads(pickle.dumps(via_factory)),  # noqa: S301
+            AbstractFileSystem.from_dict(via_factory.to_dict()),
+        ):
+            state.hits = 0
+            state.user_agents.clear()
+            assert instance.cat_file("hello.txt") == b"recovered"
+            assert state.hits == 2
+            assert state.user_agents == ["from-override", "from-override"]
+    finally:
+        server.shutdown()
+
+    assert from_uri("memory:///cached") is OpendalFileSystem("memory:///cached")
+
+
+def test_invalid_inputs_rejected():
+    with pytest.raises(ValueError, match="non-empty"):
+        OpendalFileSystem("   ", skip_instance_cache=True)
+
+    with pytest.raises(ValueError, match="non-empty"):
+        from_uri("   ")
+
+    with pytest.raises(TypeError, match="sequence of layer config mappings"):
+        OpendalFileSystem("memory", layers=cast(Any, "retry"), skip_instance_cache=True)
+
+    with pytest.raises(TypeError, match="sequence of layer config mappings"):
+        S3FileSystem(layers=cast(Any, "retry"), skip_instance_cache=True)
+
+    with pytest.raises(ValueError, match="Cannot combine context or layers"):
+        from_uri(
+            "memory://",
+            layers=[RetryLayerConfig(name="retry", max_times=1)],
+            skip_instance_cache=True,
+        )
+
+    with pytest.raises(TypeError, match=r"OpendalFileSystem\.from_uri"):
+        S3FileSystem.from_uri("memory://")

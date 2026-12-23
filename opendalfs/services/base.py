@@ -143,8 +143,8 @@ class ServiceFileSystem(OpendalFileSystem):
             if handle is None:
                 handle = _build_operator(
                     self.service,
-                    *self._operator_args,
-                    retries=self.retries,
+                    context=self._operator_context,
+                    layers=self._operator_layers,
                     **self._operator_kwargs,
                     **{self.authority_option: authority},
                 )

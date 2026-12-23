@@ -1,4 +1,4 @@
-from ._fs import OpendalFileSystem
+from ._fs import OpendalFileSystem, from_uri
 from ._registry import (
     all_services,
     get_service,
@@ -45,6 +45,7 @@ __all__ = [
     "TOSFileSystem",
     "WebDAVFileSystem",
     "all_services",
+    "from_uri",
     "get_service",
     "override_protocols",
     "register_service",

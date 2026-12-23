@@ -3,19 +3,28 @@
 Start with the defaults, measure the workload, and tune only the settings that
 matter for your backend.
 
-## Retries
+## Retries and layers
 
-`opendalfs` wraps every OpenDAL operator with OpenDAL's retry layer
-(`retries=5` by default):
+No OpenDAL layers are added by default. Configure retries, timeouts, or
+concurrency limits explicitly through `layers` using `opendal.config`:
 
 ```python
+from datetime import timedelta
+
+from opendal.config import RetryLayerConfig, TimeoutLayerConfig
+
 from opendalfs import OpendalFileSystem
 
-fs = OpendalFileSystem("s3", bucket="my-bucket", region="us-east-1", retries=5)
+fs = OpendalFileSystem(
+    "s3",
+    bucket="my-bucket",
+    region="us-east-1",
+    layers=[
+        TimeoutLayerConfig(name="timeout", timeout=timedelta(seconds=10)),
+        RetryLayerConfig(name="retry", max_times=5),
+    ],
+)
 ```
-
-Set `retries=0` if retries are already handled by an outer orchestrator or
-client layer.
 
 ## Concurrent multipart writes
 

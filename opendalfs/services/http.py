@@ -95,8 +95,8 @@ class HTTPFileSystem(ServiceFileSystem):
             if operator is None:
                 operator = _build_operator(
                     self.scheme,
-                    *self._operator_args,
-                    retries=self.retries,
+                    context=self._operator_context,
+                    layers=self._operator_layers,
                     endpoint=origin,
                     **self._operator_kwargs,
                 )

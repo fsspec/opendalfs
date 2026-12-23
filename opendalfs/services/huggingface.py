@@ -106,7 +106,10 @@ class HuggingFaceFileSystem(ServiceFileSystem):
             )
             op_kwargs = {"repo_type": repo_type, **kwargs}
             self._handle = _build_operator(
-                self.service, *args, retries=self.retries, **op_kwargs
+                self.service,
+                context=self._operator_context,
+                layers=self._operator_layers,
+                **op_kwargs,
             )
         else:
             self._pinned_repo = None
@@ -220,8 +223,8 @@ class HuggingFaceFileSystem(ServiceFileSystem):
                     op_kwargs["revision"] = revision
                 handle = _build_operator(
                     self.service,
-                    *self._operator_args,
-                    retries=self.retries,
+                    context=self._operator_context,
+                    layers=self._operator_layers,
                     **op_kwargs,
                 )
                 self._repo_operators[cache_key] = handle

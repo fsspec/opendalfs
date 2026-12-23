@@ -110,8 +110,8 @@ class IPFSFileSystem(ServiceFileSystem):
             if root not in self._operators:
                 self._operators[root] = _build_operator(
                     self.service,
-                    *self._operator_args,
-                    retries=self.retries,
+                    context=self._operator_context,
+                    layers=self._operator_layers,
                     root=root,
                     **self._operator_kwargs,
                 )

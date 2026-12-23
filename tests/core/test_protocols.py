@@ -366,7 +366,7 @@ def test_gateway_reads_preserve_content_namespace(tmp_path):
                     (f"opendal+ipfs://{cid}/note", b"ipfs"),
                     ("ipns://example.org/note", b"ipns"),
                 ):
-                    fs, path = url_to_fs(url, endpoint=endpoint, retries=0)
+                    fs, path = url_to_fs(url, endpoint=endpoint)
                     assert fs.cat_file(str(path)) == expected
         finally:
             gateway.shutdown()

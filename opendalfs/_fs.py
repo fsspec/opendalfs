@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import copy
 import errno
 import logging
 import os
 import posixpath
 import re
 from asyncio import AbstractEventLoop
+from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from glob import has_magic
@@ -16,6 +18,7 @@ from fsspec.callbacks import DEFAULT_CALLBACK
 from fsspec.implementations.local import trailing_sep
 from fsspec.utils import stringify_path, tokenize
 from opendal import AsyncOperator, Operator
+from opendal.config import ContextConfig, LayerConfig
 from opendal.exceptions import (
     NotADirectory,
     NotFound,
@@ -23,7 +26,6 @@ from opendal.exceptions import (
     Unexpected,
     Unsupported,
 )
-from opendal.layers import RetryLayer
 
 from ._file import (
     OpendalAsyncBufferedFile,
@@ -45,12 +47,27 @@ class _Operator:
 
 
 def _build_operator(
-    scheme: str, *args: Any, retries: int = 5, **kwargs: Any
+    target: str,
+    *,
+    context: ContextConfig | None = None,
+    layers: Sequence[LayerConfig] = (),
+    **kwargs: Any,
 ) -> _Operator:
     try:
-        async_op = AsyncOperator(scheme, *args, **kwargs)
-        if retries > 0:
-            async_op = async_op.layer(RetryLayer(max_times=retries))
+        if "://" in target:
+            if context is not None or layers:
+                raise ValueError(
+                    "Cannot combine context or layers with an OpenDAL URI; "
+                    "configure them in the URI query string"
+                )
+            async_op = AsyncOperator.from_uri(target, **kwargs)
+        else:
+            config: Any = {"scheme": target, **kwargs}
+            async_op = AsyncOperator.from_config(
+                config,
+                context=context,
+                layers=layers or None,
+            )
         return _Operator(async_op, async_op.to_operator())
     except _OPENDAL_ERRORS as err:
         raise _to_os_error(err) from err
@@ -77,9 +94,10 @@ class OpendalFileSystem(AsyncFileSystem):
         use_listings_cache: bool = True,
         listings_expiry_time: float | None = None,
         max_paths: int | None = None,
-        retries: int = 5,
         write_concurrent: int = 8,
         write_chunk: int | None = None,
+        context: ContextConfig | None = None,
+        layers: Sequence[LayerConfig] = (),
         **kwargs: Any,
     ) -> None:
         """Initialize OpendalFileSystem.
@@ -87,7 +105,8 @@ class OpendalFileSystem(AsyncFileSystem):
         Parameters
         ----------
         scheme : str
-            The storage backend scheme (e.g., 's3', 'memory')
+            An OpenDAL service scheme (e.g., ``'s3'``, ``'memory'``) or a
+            trusted OpenDAL operator URI (e.g., ``'s3://bucket/root?region=us-east-1'``)
         asynchronous : bool
             Whether to return async versions of methods (default: False)
         loop : event loop (optional)
@@ -100,8 +119,6 @@ class OpendalFileSystem(AsyncFileSystem):
             Number of seconds before cached listings expire
         max_paths : int, optional
             Maximum number of cached directory listings
-        retries : int
-            Number of retries for temporary OpenDAL failures
         write_concurrent : int
             Number of concurrent part uploads for opened writers
             (default: 8). Set to 1 to restore sequential uploads.
@@ -110,9 +127,21 @@ class OpendalFileSystem(AsyncFileSystem):
             Part size in bytes for opened writers; defaults to the OpenDAL
             backend's own part size. Overridable per file via
             ``fs.open(..., "wb", write_chunk=n)``.
+        context : ContextConfig, optional
+            Per-operator OpenDAL runtime context (e.g., HTTP proxy and timeouts)
+        layers : Sequence[LayerConfig], optional
+            Ordered OpenDAL layer configurations applied from innermost to
+            outermost (default: empty)
         **kwargs : dict
-            Passed only to the OpenDAL backend implementation
+            Service-specific options (or URI query overrides when ``scheme`` is a URI)
         """
+        if not isinstance(scheme, str) or not scheme.strip():
+            raise ValueError("scheme must be a non-empty string or OpenDAL URI")
+        if isinstance(layers, (str, bytes)):
+            raise TypeError(
+                "layers must be a sequence of layer config mappings; "
+                "use an OpenDAL URI for string layer configuration"
+            )
         self._init_adapter(
             *args,
             asynchronous=asynchronous,
@@ -121,16 +150,40 @@ class OpendalFileSystem(AsyncFileSystem):
             use_listings_cache=use_listings_cache,
             listings_expiry_time=listings_expiry_time,
             max_paths=max_paths,
-            retries=retries,
             write_concurrent=write_concurrent,
             write_chunk=write_chunk,
         )
-        self.scheme = scheme
+        self._target = scheme
+        self.scheme = scheme.partition("://")[0].strip().lower()
+        self._operator_context = copy.deepcopy(context) if context is not None else None
+        self._operator_layers = tuple(copy.deepcopy(layer) for layer in layers)
         self._init_operator(*args, **kwargs)
+
+    @classmethod
+    def from_uri(cls, uri: str, **kwargs: Any) -> OpendalFileSystem:
+        """Create an ``OpendalFileSystem`` from a trusted OpenDAL operator URI.
+
+        The URI follows OpenDAL's unified operator configuration format
+        (service options, ``context.<name>.<field>``, ``layers``, and
+        ``layer.<name>.<field>``). The URI path sets the operator root.
+        """
+        if cls is not OpendalFileSystem:
+            raise TypeError(
+                "Use OpendalFileSystem.from_uri() or opendalfs.from_uri() "
+                "to construct a filesystem from an OpenDAL URI"
+            )
+        if not isinstance(uri, str) or not uri.strip():
+            raise ValueError("uri must be a non-empty string")
+        if "://" not in uri:
+            uri = f"{uri.strip()}://"
+        return cls(uri, **kwargs)
 
     def _init_operator(self, *args: Any, **kwargs: Any) -> None:
         self._handle = _build_operator(
-            self.scheme, *args, retries=self.retries, **kwargs
+            self._target,
+            context=self._operator_context,
+            layers=self._operator_layers,
+            **kwargs,
         )
 
     def _single_handle(self) -> _Operator:
@@ -151,7 +204,6 @@ class OpendalFileSystem(AsyncFileSystem):
         return self._single_handle().sync_op
 
     def _init_adapter(self, *args: Any, **options: Unpack[OpendalFSOptions]) -> None:
-        self.retries = options.pop("retries", 5)
         self.write_concurrent = options.pop("write_concurrent", 8)
         self.write_chunk = options.pop("write_chunk", None)
         self._cache_generation = 0
@@ -1079,3 +1131,8 @@ class OpendalFileSystem(AsyncFileSystem):
             if not stripped or key.startswith(prefix):
                 self.dircache.pop(key, None)
         super().invalidate_cache(stripped)
+
+
+def from_uri(uri: str, **kwargs: Any) -> OpendalFileSystem:
+    """Create an ``OpendalFileSystem`` from a trusted OpenDAL operator URI."""
+    return OpendalFileSystem.from_uri(uri, **kwargs)
