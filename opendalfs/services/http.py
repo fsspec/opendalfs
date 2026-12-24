@@ -1,17 +1,14 @@
 from __future__ import annotations
 
-import re
 from threading import Lock
 from typing import Any
 from urllib.parse import urlsplit
 
 from fsspec.utils import stringify_path
 
-from .._fs import _build_operator, _Operator
+from .._fs import _URI_SCHEME_RE, _build_operator, _Operator
 from ..errors import BucketScopeError, UnsupportedOperationError
 from .base import ServiceFileSystem, _rename_option
-
-_SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://")
 
 
 class HTTPFileSystem(ServiceFileSystem):
@@ -34,7 +31,7 @@ class HTTPFileSystem(ServiceFileSystem):
     @classmethod
     def _parse_url(cls, path: str) -> tuple[str | None, str | None, str]:
         raw = stringify_path(path)
-        match = _SCHEME_RE.match(raw)
+        match = _URI_SCHEME_RE.match(raw)
         if not match:
             return None, None, raw.lstrip("/")
 
@@ -58,7 +55,7 @@ class HTTPFileSystem(ServiceFileSystem):
         if isinstance(path, list):
             return [cls._strip_protocol(item) for item in path]
         raw = stringify_path(path)
-        if _SCHEME_RE.match(raw):
+        if _URI_SCHEME_RE.match(raw):
             cls._parse_url(raw)
             return raw
         return raw.lstrip("/")
@@ -149,7 +146,7 @@ class HTTPFileSystem(ServiceFileSystem):
 
     def unstrip_protocol(self, name: str) -> str:
         raw = stringify_path(name)
-        if _SCHEME_RE.match(raw):
+        if _URI_SCHEME_RE.match(raw):
             self._parse_url(raw)
             return raw
         if self._pinned_endpoint is not None:
