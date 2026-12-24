@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import re
 from threading import Lock
 from typing import Any
 from urllib.parse import quote, unquote
 
 from fsspec.utils import stringify_path
 
-from .._fs import OpendalFileSystem, _build_operator, _Operator
+from .._fs import _URI_SCHEME_RE, OpendalFileSystem, _build_operator, _Operator
 from ..errors import BucketScopeError, UnsupportedOperationError
 from .base import ServiceFileSystem, _rename_option
 
@@ -106,7 +105,10 @@ class HuggingFaceFileSystem(ServiceFileSystem):
             )
             op_kwargs = {"repo_type": repo_type, **kwargs}
             self._handle = _build_operator(
-                self.service, *args, retries=self.retries, **op_kwargs
+                self.service,
+                context=self._operator_context,
+                layers=self._operator_layers,
+                **op_kwargs,
             )
         else:
             self._pinned_repo = None
@@ -120,7 +122,7 @@ class HuggingFaceFileSystem(ServiceFileSystem):
             return super(ServiceFileSystem, cls)._strip_protocol(path)
 
         raw = stringify_path(path)
-        if prefix := re.match(r"([A-Za-z][A-Za-z0-9+.-]*)://", raw):
+        if prefix := _URI_SCHEME_RE.match(raw):
             scheme = prefix.group(1).lower()
             if scheme not in cls._accepted_schemes():
                 raise BucketScopeError(
@@ -220,8 +222,8 @@ class HuggingFaceFileSystem(ServiceFileSystem):
                     op_kwargs["revision"] = revision
                 handle = _build_operator(
                     self.service,
-                    *self._operator_args,
-                    retries=self.retries,
+                    context=self._operator_context,
+                    layers=self._operator_layers,
                     **op_kwargs,
                 )
                 self._repo_operators[cache_key] = handle

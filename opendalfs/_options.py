@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from asyncio import AbstractEventLoop
+from collections.abc import Sequence
 from typing import TypedDict
+
+from opendal.config import ContextConfig, LayerConfig
 
 
 class OpendalFSOptions(TypedDict, total=False):
-    """Adapter options shared across OpenDAL filesystem implementations."""
+    """Adapter, context, and layer options shared across OpenDAL filesystems."""
 
     asynchronous: bool
     loop: AbstractEventLoop | None
@@ -13,6 +16,7 @@ class OpendalFSOptions(TypedDict, total=False):
     use_listings_cache: bool
     listings_expiry_time: float | None
     max_paths: int | None
-    retries: int
     write_concurrent: int
     write_chunk: int | None
+    context: ContextConfig | None
+    layers: Sequence[LayerConfig] | None

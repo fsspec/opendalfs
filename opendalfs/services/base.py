@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import re
 from threading import Lock
 from typing import Any, ClassVar
 
 from fsspec.utils import stringify_path
 
-from .._fs import OpendalFileSystem, _build_operator, _Operator
+from .._fs import _URI_SCHEME_RE, OpendalFileSystem, _build_operator, _Operator
 from ..errors import BucketScopeError, UnsupportedOperationError
 
 
@@ -77,7 +76,7 @@ class ServiceFileSystem(OpendalFileSystem):
             stripped = super()._strip_protocol(path).lstrip("/")
             return f"/{stripped}" if stripped else ""
 
-        if prefix := re.match(r"([A-Za-z][A-Za-z0-9+.-]*)://", path):
+        if prefix := _URI_SCHEME_RE.match(path):
             scheme = prefix.group(1).lower()
             if scheme not in cls._accepted_schemes():
                 raise BucketScopeError(
@@ -143,8 +142,8 @@ class ServiceFileSystem(OpendalFileSystem):
             if handle is None:
                 handle = _build_operator(
                     self.service,
-                    *self._operator_args,
-                    retries=self.retries,
+                    context=self._operator_context,
+                    layers=self._operator_layers,
                     **self._operator_kwargs,
                     **{self.authority_option: authority},
                 )

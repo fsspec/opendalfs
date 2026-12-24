@@ -2,8 +2,9 @@
 myst:
   html_meta:
     description: >-
-      Configuration options for opendalfs: retries, concurrent multipart
-      writes, block size, native OpenDAL service options, and option aliases.
+      Configuration options for opendalfs: OpenDAL context and layers,
+      concurrent multipart writes, block size, native service options, and
+      option aliases.
 ---
 
 # Configuration reference
@@ -17,11 +18,63 @@ myst:
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `scheme` | required for `OpendalFileSystem` / `opendal://` | OpenDAL service name (for example `"s3"` or `"memory"`). Built-in adapters supply this automatically. |
-| `retries` | `5` | Maximum attempts on OpenDAL's retry layer (`0` disables retries). |
+| `scheme` | required for `OpendalFileSystem` / `opendal://` | OpenDAL service name (for example `"s3"` or `"memory"`) or trusted OpenDAL operator URI. Built-in adapters supply this automatically. |
+| `context` | `None` | Per-operator OpenDAL `ContextConfig` (for example HTTP proxy and timeouts). |
+| `layers` | `None` | Ordered sequence of OpenDAL `LayerConfig` mappings (innermost to outermost). `None` applies a default retry layer (`max_times=5`) for non-URI construction; pass `()` to disable it or a sequence to replace it. |
 | `write_concurrent` | `8` | Concurrent part uploads per opened writer (overridable in `fs.open`). |
 | `write_chunk` | backend default | Part size in bytes for opened writers (overridable in `fs.open`). |
 | `block_size` | fsspec default | Default read/write buffer size in bytes for built-in service adapters. |
+
+## Context, layers, and operator URIs
+
+Pass structured `context` and `layers` configurations from `opendal.config`
+(or equivalent plain mappings) to configure per-operator HTTP transport
+settings and ordered middleware layers:
+
+```python
+from datetime import timedelta
+
+from opendal.config import (
+    ContextConfig,
+    HttpContextConfig,
+    RetryLayerConfig,
+    TimeoutLayerConfig,
+)
+
+from opendalfs import OpendalFileSystem
+
+fs = OpendalFileSystem(
+    "memory",
+    context=ContextConfig(
+        http=HttpContextConfig(timeout=timedelta(seconds=30)),
+    ),
+    layers=[
+        TimeoutLayerConfig(name="timeout", timeout=timedelta(seconds=10)),
+        RetryLayerConfig(name="retry", max_times=3, jitter=True),
+    ],
+)
+```
+
+By default (`layers=None`), non-URI construction applies an OpenDAL retry layer
+(`RetryLayerConfig(name="retry", max_times=5)`). Pass `layers=()` to disable
+default layers, or pass an explicit sequence to replace them entirely.
+
+To construct a filesystem directly from a trusted OpenDAL unified operator URI
+(including `context.<name>.<field>`, `layers`, and `layer.<name>.<field>` query
+parameters), pass the URI to `opendalfs.from_uri()`, `OpendalFileSystem.from_uri()`,
+or `OpendalFileSystem(uri)` directly. The URI path sets the operator root, and
+layers come solely from the URI query string (no implicit retry layer is added):
+
+```python
+from opendalfs import from_uri
+
+fs = from_uri(
+    "memory:///workspace?layers=timeout,retry&layer.timeout.timeout=10s&layer.retry.max_times=3"
+)
+```
+
+Only pass trusted operator URIs to `from_uri()`; object URLs passed to
+`fsspec.open()` do not parse query strings into OpenDAL operator configuration.
 
 ## Native OpenDAL options
 

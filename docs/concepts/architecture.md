@@ -56,7 +56,7 @@ cached operators belong to that filesystem instance.
 - buffered file behavior
 - URL protocol registration
 - translating URL authorities and paths into operator-relative paths
-- adapter settings such as retries and concurrent writes
+- adapter settings such as `context`, `layers`, and concurrent writes
 
 OpenDAL remains responsible for service clients, credentials, backend-specific
 configuration, and the native capability of each service.

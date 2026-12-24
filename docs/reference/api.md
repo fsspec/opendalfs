@@ -16,6 +16,8 @@ service-specific option preparation. See {doc}`protocols` for path rules and
    :members:
    :show-inheritance:
 
+.. autofunction:: opendalfs.from_uri
+
 .. autoclass:: opendalfs.ServiceFileSystem
    :members: prepare_options
 

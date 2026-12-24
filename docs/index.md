@@ -34,7 +34,7 @@ with fsspec.open("opendal:///hello.txt", "rb", scheme="memory") as f:
 :link: user-guide/quickstart
 :link-type: doc
 
-Install `opendalfs`, connect to storage, and tune retries or concurrent writes.
+Install `opendalfs`, connect to storage, and tune layers or concurrent writes.
 :::
 
 :::{grid-item-card} Services & protocols

@@ -6,7 +6,7 @@ from typing import Any
 
 from fsspec.utils import stringify_path
 
-from .._fs import _build_operator, _Operator
+from .._fs import _URI_SCHEME_RE, _build_operator, _Operator
 from ..errors import BucketScopeError, UnsupportedOperationError
 from .base import ServiceFileSystem, _rename_option
 
@@ -44,10 +44,12 @@ class IPFSFileSystem(ServiceFileSystem):
         if isinstance(path, list):
             return [cls._strip_protocol(item) for item in path]
         raw = stringify_path(path)
-        scheme, separator, tail = raw.partition("://")
         protocols = (cls.protocol,) if isinstance(cls.protocol, str) else cls.protocol
-        if separator and scheme in {"ipfs", "opendal+ipfs", "ipns", *protocols}:
+        if (match := _URI_SCHEME_RE.match(raw)) and (
+            scheme := match.group(1).lower()
+        ) in {"ipfs", "opendal+ipfs", "ipns", *protocols}:
             namespace = "ipns" if scheme == "ipns" else "ipfs"
+            tail = raw[match.end() :]
             return f"/{namespace}/{tail.lstrip('/')}".rstrip("/")
         return raw.rstrip("/")
 
@@ -110,8 +112,8 @@ class IPFSFileSystem(ServiceFileSystem):
             if root not in self._operators:
                 self._operators[root] = _build_operator(
                     self.service,
-                    *self._operator_args,
-                    retries=self.retries,
+                    context=self._operator_context,
+                    layers=self._operator_layers,
                     root=root,
                     **self._operator_kwargs,
                 )

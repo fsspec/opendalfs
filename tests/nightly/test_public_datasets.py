@@ -4,6 +4,7 @@ import os
 
 import pytest
 from fsspec.core import url_to_fs
+from opendal.config import RetryLayerConfig
 
 
 @pytest.mark.skipif(
@@ -53,5 +54,7 @@ from fsspec.core import url_to_fs
 )
 def test_public_dataset_prefix(url, options, prefix):
     # OpenDAL retries temporary service errors; permanent errors propagate immediately.
-    fs, path = url_to_fs(url, retries=1, **options)
+    fs, path = url_to_fs(
+        url, layers=[RetryLayerConfig(name="retry", max_times=1)], **options
+    )
     assert fs.cat_file(path, start=0, end=len(prefix)) == prefix
