@@ -20,7 +20,7 @@ myst:
 | --- | --- | --- |
 | `scheme` | required for `OpendalFileSystem` / `opendal://` | OpenDAL service name (for example `"s3"` or `"memory"`) or trusted OpenDAL operator URI. Built-in adapters supply this automatically. |
 | `context` | `None` | Per-operator OpenDAL `ContextConfig` (for example HTTP proxy and timeouts). |
-| `layers` | `()` | Ordered sequence of OpenDAL `LayerConfig` mappings (innermost to outermost). |
+| `layers` | `None` | Ordered sequence of OpenDAL `LayerConfig` mappings (innermost to outermost). `None` applies a default retry layer (`max_times=5`) for non-URI construction; pass `()` to disable it or a sequence to replace it. |
 | `write_concurrent` | `8` | Concurrent part uploads per opened writer (overridable in `fs.open`). |
 | `write_chunk` | backend default | Part size in bytes for opened writers (overridable in `fs.open`). |
 | `block_size` | fsspec default | Default read/write buffer size in bytes for built-in service adapters. |
@@ -55,12 +55,15 @@ fs = OpendalFileSystem(
 )
 ```
 
-No layers are added by default, matching OpenDAL's own behavior.
+By default (`layers=None`), non-URI construction applies an OpenDAL retry layer
+(`RetryLayerConfig(name="retry", max_times=5)`). Pass `layers=()` to disable
+default layers, or pass an explicit sequence to replace them entirely.
 
 To construct a filesystem directly from a trusted OpenDAL unified operator URI
 (including `context.<name>.<field>`, `layers`, and `layer.<name>.<field>` query
 parameters), pass the URI to `opendalfs.from_uri()`, `OpendalFileSystem.from_uri()`,
-or `OpendalFileSystem(uri)` directly. The URI path sets the operator root:
+or `OpendalFileSystem(uri)` directly. The URI path sets the operator root, and
+layers come solely from the URI query string (no implicit retry layer is added):
 
 ```python
 from opendalfs import from_uri

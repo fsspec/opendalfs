@@ -19,4 +19,4 @@ class OpendalFSOptions(TypedDict, total=False):
     write_concurrent: int
     write_chunk: int | None
     context: ContextConfig | None
-    layers: Sequence[LayerConfig]
+    layers: Sequence[LayerConfig] | None

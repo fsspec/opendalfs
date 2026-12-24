@@ -5,8 +5,10 @@ matter for your backend.
 
 ## Retries and layers
 
-No OpenDAL layers are added by default. Configure retries, timeouts, or
-concurrency limits explicitly through `layers` using `opendal.config`:
+By default (`layers=None`), non-URI filesystems apply an OpenDAL retry layer
+(`RetryLayerConfig(name="retry", max_times=5)`). Pass `layers=()` to disable
+default retries, or pass an explicit `layers` sequence using `opendal.config`
+to configure retries, timeouts, or concurrency limits:
 
 ```python
 from datetime import timedelta

@@ -18,7 +18,7 @@ from fsspec.callbacks import DEFAULT_CALLBACK
 from fsspec.implementations.local import trailing_sep
 from fsspec.utils import stringify_path, tokenize
 from opendal import AsyncOperator, Operator
-from opendal.config import ContextConfig, LayerConfig
+from opendal.config import ContextConfig, LayerConfig, RetryLayerConfig
 from opendal.exceptions import (
     NotADirectory,
     NotFound,
@@ -46,27 +46,33 @@ class _Operator:
     sync_op: Operator
 
 
+_DEFAULT_LAYERS: tuple[LayerConfig, ...] = (
+    RetryLayerConfig(name="retry", max_times=5),
+)
+
+
 def _build_operator(
     target: str,
     *,
     context: ContextConfig | None = None,
-    layers: Sequence[LayerConfig] = (),
+    layers: Sequence[LayerConfig] | None = None,
     **kwargs: Any,
 ) -> _Operator:
     try:
         if "://" in target:
-            if context is not None or layers:
+            if context is not None or layers is not None:
                 raise ValueError(
                     "Cannot combine context or layers with an OpenDAL URI; "
                     "configure them in the URI query string"
                 )
             async_op = AsyncOperator.from_uri(target, **kwargs)
         else:
+            effective_layers = _DEFAULT_LAYERS if layers is None else layers
             config: Any = {"scheme": target, **kwargs}
             async_op = AsyncOperator.from_config(
                 config,
                 context=context,
-                layers=layers or None,
+                layers=effective_layers or None,
             )
         return _Operator(async_op, async_op.to_operator())
     except _OPENDAL_ERRORS as err:
@@ -97,7 +103,7 @@ class OpendalFileSystem(AsyncFileSystem):
         write_concurrent: int = 8,
         write_chunk: int | None = None,
         context: ContextConfig | None = None,
-        layers: Sequence[LayerConfig] = (),
+        layers: Sequence[LayerConfig] | None = None,
         **kwargs: Any,
     ) -> None:
         """Initialize OpendalFileSystem.
@@ -131,13 +137,17 @@ class OpendalFileSystem(AsyncFileSystem):
             Per-operator OpenDAL runtime context (e.g., HTTP proxy and timeouts)
         layers : Sequence[LayerConfig], optional
             Ordered OpenDAL layer configurations applied from innermost to
-            outermost (default: empty)
+            outermost. Defaults to ``None``, which applies a default retry
+            layer (``max_times=5``) for non-URI construction. Pass ``()`` to
+            disable default layers, or an explicit sequence to replace them.
+            When ``scheme`` is an OpenDAL URI, configure layers in the URI
+            query string instead.
         **kwargs : dict
             Service-specific options (or URI query overrides when ``scheme`` is a URI)
         """
         if not isinstance(scheme, str) or not scheme.strip():
             raise ValueError("scheme must be a non-empty string or OpenDAL URI")
-        if isinstance(layers, (str, bytes)):
+        if layers is not None and isinstance(layers, (str, bytes)):
             raise TypeError(
                 "layers must be a sequence of layer config mappings; "
                 "use an OpenDAL URI for string layer configuration"
@@ -156,7 +166,11 @@ class OpendalFileSystem(AsyncFileSystem):
         self._target = scheme
         self.scheme = scheme.partition("://")[0].strip().lower()
         self._operator_context = copy.deepcopy(context) if context is not None else None
-        self._operator_layers = tuple(copy.deepcopy(layer) for layer in layers)
+        self._operator_layers: tuple[LayerConfig, ...] | None = (
+            tuple(copy.deepcopy(layer) for layer in layers)
+            if layers is not None
+            else None
+        )
         self._init_operator(*args, **kwargs)
 
     @classmethod

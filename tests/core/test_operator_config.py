@@ -56,12 +56,34 @@ def _start_flaky_http_server(
     return server, f"http://127.0.0.1:{server.server_address[1]}", state
 
 
-def test_no_implicit_layers_by_default_and_explicit_layers_apply():
+def test_default_retry_layer_and_explicit_layer_overrides():
     server, endpoint, state = _start_flaky_http_server(fail_times=1)
     try:
-        plain = OpendalFileSystem("http", endpoint=endpoint, skip_instance_cache=True)
+        # Default non-URI construction retries transient errors out of the box.
+        default_fs = OpendalFileSystem(
+            "http", endpoint=endpoint, skip_instance_cache=True
+        )
+        assert default_fs.cat_file("hello.txt") == b"recovered"
+        assert state.hits == 2
+
+        # Passing layers=() disables default layers.
+        state.hits = 0
+        no_layers = OpendalFileSystem(
+            "http", endpoint=endpoint, layers=(), skip_instance_cache=True
+        )
         with pytest.raises(Unexpected):
-            plain.cat_file("hello.txt")
+            no_layers.cat_file("hello.txt")
+        assert state.hits == 1
+
+        # Passing an explicit layer sequence replaces defaults without merging retry.
+        state.hits = 0
+        timeout_only = HTTPFileSystem(
+            endpoint=endpoint,
+            skip_instance_cache=True,
+            layers=[TimeoutLayerConfig(name="timeout", timeout=timedelta(seconds=5))],
+        )
+        with pytest.raises(Unexpected):
+            timeout_only.cat_file("hello.txt")
         assert state.hits == 1
 
         state.hits = 0
@@ -113,6 +135,12 @@ def test_uri_construction_overrides_and_serialization():
 
     server, endpoint, state = _start_flaky_http_server(fail_times=1)
     try:
+        # URI construction delegates layers strictly to the URI itself (no implicit retry).
+        plain_uri = from_uri(endpoint, skip_instance_cache=True)
+        with pytest.raises(Unexpected):
+            plain_uri.cat_file("hello.txt")
+        assert state.hits == 1
+
         # URI directly passed to OpendalFileSystem or from_uri(), with query overrides.
         uri = f"{endpoint}?context.http.user_agent=from-uri&layers=retry&layer.retry.max_times=0"
         overrides: dict[str, Any] = {
@@ -159,6 +187,9 @@ def test_invalid_inputs_rejected():
             layers=[RetryLayerConfig(name="retry", max_times=1)],
             skip_instance_cache=True,
         )
+
+    with pytest.raises(ValueError, match="Cannot combine context or layers"):
+        from_uri("memory://", layers=(), skip_instance_cache=True)
 
     with pytest.raises(TypeError, match=r"OpendalFileSystem\.from_uri"):
         S3FileSystem.from_uri("memory://")
