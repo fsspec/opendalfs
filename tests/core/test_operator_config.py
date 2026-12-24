@@ -172,8 +172,9 @@ def test_invalid_inputs_rejected():
     with pytest.raises(ValueError, match="non-empty"):
         OpendalFileSystem("   ", skip_instance_cache=True)
 
-    with pytest.raises(ValueError, match="non-empty"):
-        from_uri("   ")
+    for bad_uri in ("   ", "memory", "memory:", "memory?root=/a", "://foo", "a/b://c"):
+        with pytest.raises(ValueError, match="valid OpenDAL URI"):
+            from_uri(bad_uri)
 
     with pytest.raises(TypeError, match="sequence of layer config mappings"):
         OpendalFileSystem("memory", layers=cast(Any, "retry"), skip_instance_cache=True)

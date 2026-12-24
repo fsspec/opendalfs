@@ -46,6 +46,8 @@ class _Operator:
     sync_op: Operator
 
 
+_URI_SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://")
+
 _DEFAULT_LAYERS: tuple[LayerConfig, ...] = (
     RetryLayerConfig(name="retry", max_times=5),
 )
@@ -59,7 +61,7 @@ def _build_operator(
     **kwargs: Any,
 ) -> _Operator:
     try:
-        if "://" in target:
+        if _URI_SCHEME_RE.match(target):
             if context is not None or layers is not None:
                 raise ValueError(
                     "Cannot combine context or layers with an OpenDAL URI; "
@@ -164,7 +166,10 @@ class OpendalFileSystem(AsyncFileSystem):
             write_chunk=write_chunk,
         )
         self._target = scheme
-        self.scheme = scheme.partition("://")[0].strip().lower()
+        if match := _URI_SCHEME_RE.match(scheme):
+            self.scheme = match.group(1).lower()
+        else:
+            self.scheme = scheme.strip().lower()
         self._operator_context = copy.deepcopy(context) if context is not None else None
         self._operator_layers: tuple[LayerConfig, ...] | None = (
             tuple(copy.deepcopy(layer) for layer in layers)
@@ -186,10 +191,11 @@ class OpendalFileSystem(AsyncFileSystem):
                 "Use OpendalFileSystem.from_uri() or opendalfs.from_uri() "
                 "to construct a filesystem from an OpenDAL URI"
             )
-        if not isinstance(uri, str) or not uri.strip():
-            raise ValueError("uri must be a non-empty string")
-        if "://" not in uri:
-            uri = f"{uri.strip()}://"
+        if not isinstance(uri, str) or not _URI_SCHEME_RE.match(uri):
+            raise ValueError(
+                "uri must be a valid OpenDAL URI with a scheme "
+                "(for example 's3://bucket/root')"
+            )
         return cls(uri, **kwargs)
 
     def _init_operator(self, *args: Any, **kwargs: Any) -> None:
