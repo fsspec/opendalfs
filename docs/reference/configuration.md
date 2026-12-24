@@ -2,9 +2,8 @@
 myst:
   html_meta:
     description: >-
-      Configuration options for opendalfs: OpenDAL context and layers,
-      concurrent multipart writes, block size, native service options, and
-      option aliases.
+      Configuration options for opendalfs: OpenDAL context, layers, read/write
+      options, block size, native service options, and option aliases.
 ---
 
 # Configuration reference
@@ -21,9 +20,9 @@ myst:
 | `scheme` | required for `OpendalFileSystem` / `opendal://` | OpenDAL service name (for example `"s3"` or `"memory"`) or trusted OpenDAL operator URI. Built-in adapters supply this automatically. |
 | `context` | `None` | Per-operator OpenDAL `ContextConfig` (for example HTTP proxy and timeouts). |
 | `layers` | `None` | Ordered sequence of OpenDAL `LayerConfig` mappings (innermost to outermost). `None` applies a default retry layer (`max_times=5`) for non-URI construction; pass `()` to disable it or a sequence to replace it. |
-| `write_concurrent` | `8` | Concurrent part uploads per opened writer (overridable in `fs.open`). |
-| `write_chunk` | backend default | Part size in bytes for opened writers (overridable in `fs.open`). |
-| `block_size` | fsspec default | Default read/write buffer size in bytes for built-in service adapters. |
+| `block_size` | fsspec default | Default read/write buffer and transfer block size in bytes. |
+| `read_options` | `None` | Default OpenDAL `ReadKwargs` mapping (`chunk`, `concurrent`, `prefetch`, `gap`, etc.) applied to read operations; overridable per call via `read_options=`. |
+| `write_options` | `None` | Default OpenDAL `WriteKwargs` mapping (`concurrent`, `chunk`, `content_type`, `cache_control`, etc.). `None` applies `{"concurrent": 8}`; pass `{}` to disable default write options or a mapping to replace them. Overridable per call via `write_options=`. |
 
 ## Context, layers, and operator URIs
 

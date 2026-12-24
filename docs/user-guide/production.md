@@ -28,19 +28,23 @@ fs = OpendalFileSystem(
 )
 ```
 
-## Concurrent multipart writes
+## Read and write options
 
-Opened write streams upload parts concurrently (`write_concurrent=8` by
-default). Set `write_chunk` (in bytes) to control part size, or override either
-setting per call in `fs.open(..., "wb")`:
+Pass OpenDAL `WriteKwargs` and `ReadKwargs` through `write_options` and
+`read_options` (at filesystem construction or per call in `open`, `open_async`,
+`put_file`, `pipe_file`, `cat_file`, and `get_file`).
+
+By default (`write_options=None`), writes use `{"concurrent": 8}` for
+concurrent multipart uploads. Pass `write_options={}` to disable default write
+options, or pass an explicit mapping to replace them:
 
 ```python
 fs = OpendalFileSystem(
     "s3",
     bucket="my-bucket",
     region="us-east-1",
-    write_concurrent=8,
-    write_chunk=16 * 1024 * 1024,
+    write_options={"concurrent": 8, "chunk": 16 * 1024 * 1024},
+    read_options={"concurrent": 4, "chunk": 4 * 1024 * 1024, "prefetch": 2},
 )
 ```
 

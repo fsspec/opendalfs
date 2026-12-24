@@ -5,10 +5,11 @@ from collections.abc import Sequence
 from typing import TypedDict
 
 from opendal.config import ContextConfig, LayerConfig
+from opendal.options import ReadKwargs, WriteKwargs
 
 
 class OpendalFSOptions(TypedDict, total=False):
-    """Adapter, context, and layer options shared across OpenDAL filesystems."""
+    """Adapter, context, layer, and I/O options shared across OpenDAL filesystems."""
 
     asynchronous: bool
     loop: AbstractEventLoop | None
@@ -16,7 +17,8 @@ class OpendalFSOptions(TypedDict, total=False):
     use_listings_cache: bool
     listings_expiry_time: float | None
     max_paths: int | None
-    write_concurrent: int
-    write_chunk: int | None
+    block_size: int | None
+    read_options: ReadKwargs | None
+    write_options: WriteKwargs | None
     context: ContextConfig | None
     layers: Sequence[LayerConfig] | None

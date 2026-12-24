@@ -29,7 +29,6 @@ class ServiceFileSystem(OpendalFileSystem):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         options = self.prepare_options(kwargs)
-        self._default_block_size = options.pop("block_size", None)
         super().__init__(self.service, *args, **options)
 
     @classmethod

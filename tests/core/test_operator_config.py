@@ -194,3 +194,132 @@ def test_invalid_inputs_rejected():
 
     with pytest.raises(TypeError, match=r"OpendalFileSystem\.from_uri"):
         S3FileSystem.from_uri("memory://")
+
+    with pytest.raises(TypeError, match="write_options must be a mapping"):
+        OpendalFileSystem(
+            "memory", write_options=cast(Any, 8), skip_instance_cache=True
+        )
+
+    with pytest.raises(TypeError, match="read_options must be a mapping"):
+        OpendalFileSystem("memory", read_options=cast(Any, 8), skip_instance_cache=True)
+
+
+def test_block_size_and_io_options_across_read_and_write_paths(tmp_path):
+    fs = OpendalFileSystem(
+        "memory",
+        block_size=4096,
+        write_options={
+            "content_type": "text/plain",
+            "cache_control": "max-age=60",
+            "concurrent": 2,
+        },
+        read_options={"chunk": 4, "concurrent": 2},
+        skip_instance_cache=True,
+    )
+    assert fs.blocksize == 4096
+    with fs.open("open.txt", "wb") as f:
+        assert f.blocksize == 4096
+        f.write(b"hello world")
+
+    meta = fs.operator.stat("open.txt")
+    assert meta.content_type == "text/plain"
+    assert meta.cache_control == "max-age=60"
+
+    # Per-call write_options merge over instance defaults on open, pipe_file, and put_file.
+    with fs.open(
+        "override.txt", "wb", write_options={"content_type": "application/json"}
+    ) as f:
+        f.write(b"{}")
+    override_meta = fs.operator.stat("override.txt")
+    assert override_meta.content_type == "application/json"
+    assert override_meta.cache_control == "max-age=60"
+
+    fs.pipe_file(
+        "piped.txt",
+        b"0123456789abcdef",
+        write_options={"content_type": "text/csv", "if_not_exists": True},
+    )
+    assert fs.operator.stat("piped.txt").content_type == "text/csv"
+    with pytest.raises(OSError, match="ConditionNotMatch"):
+        fs.pipe_file("piped.txt", b"dup", write_options={"if_not_exists": True})
+    assert fs.cat_file("piped.txt") == b"0123456789abcdef"
+
+    src = tmp_path / "source.bin"
+    src.write_bytes(b"put-payload-data")
+    fs.put_file(
+        src, "put.bin", write_options={"content_type": "application/octet-stream"}
+    )
+    assert fs.operator.stat("put.bin").content_type == "application/octet-stream"
+
+    # Read options apply across cat_file, get_file, and open("rb").
+    assert fs.cat_file("piped.txt") == b"0123456789abcdef"
+    assert fs.cat_file("piped.txt", start=2, end=10) == b"23456789"
+    assert fs.cat_file("piped.txt", read_options={"offset": 4, "size": 4}) == b"4567"
+
+    dst = tmp_path / "downloaded.bin"
+    fs.get_file(
+        "piped.txt", dst, read_options={"chunk": 4, "concurrent": 2, "prefetch": 1}
+    )
+    assert dst.read_bytes() == b"0123456789abcdef"
+
+    with fs.open("piped.txt", "rb", read_options={"chunk": 4, "concurrent": 2}) as f:
+        assert f.blocksize == 4096
+        assert f.read() == b"0123456789abcdef"
+
+    # Explicit rejection: mismatched modes and unknown OpenDAL option keys fail loudly.
+    with pytest.raises(ValueError, match="write_options can only be used"):
+        fs.open("piped.txt", "rb", write_options={"concurrent": 1})
+    with pytest.raises(ValueError, match="read_options can only be used"):
+        fs.open("piped.txt", "wb", read_options={"concurrent": 1})
+    with pytest.raises(TypeError, match="unexpected keyword argument"):
+        fs.pipe_file("bad.txt", b"x", write_options=cast(Any, {"unknown_opt": 1}))
+    with pytest.raises(TypeError, match="unexpected keyword argument"):
+        fs.cat_file("piped.txt", read_options=cast(Any, {"unknown_opt": 1}))
+
+    # Pickle, to_dict/from_dict, and from_uri preserve adapter/I/O options.
+    restored = pickle.loads(pickle.dumps(fs))  # noqa: S301
+    assert restored.blocksize == 4096
+    restored.pipe_file("after-pickle.txt", b"ok")
+    assert restored.operator.stat("after-pickle.txt").content_type == "text/plain"
+
+    via_uri = from_uri(
+        "memory:///scoped",
+        block_size=2048,
+        write_options={"content_type": "text/markdown"},
+        read_options={"chunk": 4, "concurrent": 2},
+        skip_instance_cache=True,
+    )
+    assert via_uri.blocksize == 2048
+    via_uri.pipe_file("doc.md", b"# hi")
+    assert via_uri.operator.stat("doc.md").content_type == "text/markdown"
+    assert via_uri.cat_file("doc.md") == b"# hi"
+
+
+@pytest.mark.asyncio
+async def test_open_async_read_and_write_options():
+    fs = OpendalFileSystem(
+        "memory",
+        asynchronous=True,
+        block_size=4096,
+        write_options={"content_type": "text/plain"},
+        read_options={"chunk": 4, "concurrent": 2},
+        skip_instance_cache=True,
+    )
+    async with await fs.open_async(
+        "async.txt", "wb", write_options={"cache_control": "no-cache"}
+    ) as f:
+        assert f.blocksize == 4096
+        await f.write(b"async-body")
+
+    meta = fs.operator.stat("async.txt")
+    assert meta.content_type == "text/plain"
+    assert meta.cache_control == "no-cache"
+
+    async with await fs.open_async("async.txt", "rb") as f:
+        assert f.blocksize == 4096
+        assert await f.read() == b"async-body"
+
+    with pytest.raises(ValueError, match="write_options can only be used"):
+        await fs.open_async("async.txt", "rb", write_options={"concurrent": 1})
+    with pytest.raises(ValueError, match="read_options can only be used"):
+        await fs.open_async("async.txt", "wb", read_options={"concurrent": 1})
