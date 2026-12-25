@@ -29,6 +29,8 @@ myst_enable_extensions = ["colon_fence"]
 exclude_patterns = ["_build"]
 nitpick_ignore = [
     ("py:class", "S"),
+    ("py:class", "opendal.options.ReadKwargs"),
+    ("py:class", "opendal.options.WriteKwargs"),
     ("py:class", "opendalfs._file.OpendalAsyncBufferedFile"),
 ]
 

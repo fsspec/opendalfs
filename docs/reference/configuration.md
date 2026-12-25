@@ -2,28 +2,38 @@
 myst:
   html_meta:
     description: >-
-      Configuration options for opendalfs: OpenDAL context and layers,
-      concurrent multipart writes, block size, native service options, and
-      option aliases.
+      Configuration options for opendalfs: OpenDAL context, layers, read/write
+      options, block size, native service options, and option aliases.
 ---
 
 # Configuration reference
 
-`opendalfs` accepts three layers of options: adapter settings below, standard
-{class}`fsspec.asyn.AsyncFileSystem` arguments (`asynchronous`,
-`use_listings_cache`, `skip_instance_cache`, etc.), and native
+`opendalfs` accepts three groups of options: OpenDAL operator and I/O options,
+standard {class}`fsspec.asyn.AsyncFileSystem` adapter options, and native
 [OpenDAL service options](https://opendal.apache.org/services/).
 
-## Adapter settings
+## OpenDAL operator and I/O options
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `scheme` | required for `OpendalFileSystem` / `opendal://` | OpenDAL service name (for example `"s3"` or `"memory"`) or trusted OpenDAL operator URI. Built-in adapters supply this automatically. |
 | `context` | `None` | Per-operator OpenDAL `ContextConfig` (for example HTTP proxy and timeouts). |
 | `layers` | `None` | Ordered sequence of OpenDAL `LayerConfig` mappings (innermost to outermost). `None` applies a default retry layer (`max_times=5`) for non-URI construction; pass `()` to disable it or a sequence to replace it. |
-| `write_concurrent` | `8` | Concurrent part uploads per opened writer (overridable in `fs.open`). |
-| `write_chunk` | backend default | Part size in bytes for opened writers (overridable in `fs.open`). |
-| `block_size` | fsspec default | Default read/write buffer size in bytes for built-in service adapters. |
+| `read_options` | `None` | Default OpenDAL `ReadKwargs` mapping (`chunk`, `concurrent`, `prefetch`, `gap`, etc.) applied to read operations; overridable per call via `read_options=`. |
+| `write_options` | `None` | Default OpenDAL `WriteKwargs` mapping (`concurrent`, `chunk`, `content_type`, `cache_control`, etc.). `None` applies `{"concurrent": 8}`; pass `{}` to disable default write options or a mapping to replace them. Overridable per call via `write_options=`. |
+
+## fsspec adapter options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `block_size` | fsspec default | Default Python buffer and transfer block size in bytes for `open()`, `open_async()`, `get_file()`, `put_file()`, and streamed copies. |
+| `asynchronous` | `False` | Expose async filesystem methods directly instead of running them on fsspec's background loop. |
+| `loop` | `None` | Explicit `asyncio` event loop for sync wrappers when `asynchronous=False`. |
+| `batch_size` | `None` | Maximum number of concurrent fsspec batch operations (for example `rm`, `get`, `put`, `cat`). |
+| `use_listings_cache` | `True` | Enable fsspec's `DirCache` for directory listings. |
+| `listings_expiry_time` | `None` | Cache TTL in seconds for `DirCache` entries. |
+| `max_paths` | `None` | Maximum number of cached directory paths in `DirCache`. |
+| `skip_instance_cache` | `False` | Handled by fsspec's instance cache to construct an uncached filesystem instance. |
 
 ## Context, layers, and operator URIs
 
@@ -104,6 +114,7 @@ translation.
 | --- | --- | --- |
 | Endpoint-configurable adapters | `endpoint_url` | `endpoint` |
 | All built-in adapters | `default_block_size` | `block_size` |
+| Azure Blob | `blocksize` | `block_size` |
 | S3, Azure Blob, OSS, OBS, TOS | `anon=True` | `skip_signature="true"` |
 | S3 | `key`, `secret`, `token` | `access_key_id`, `secret_access_key`, `session_token` |
 | S3 | `client_kwargs` | `endpoint_url` → `endpoint`, `region_name` → `region` |

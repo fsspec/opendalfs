@@ -653,6 +653,24 @@ def test_routed_operator_access_foreign_schemes_and_shared_block_size():
     with gcs.open("b/k", "rb", size=0) as stream:
         assert stream.blocksize == 4096
 
+    az = AzBlobFileSystem(
+        container="c",
+        endpoint="http://127.0.0.1:10000/devstoreaccount1",
+        anon=True,
+        blocksize=4096,
+    )
+    assert az.blocksize == 4096
+    with az.open("c/k", "rb", size=0) as stream:
+        assert stream.blocksize == 4096
+    with pytest.raises(ValueError, match="Conflicting values"):
+        AzBlobFileSystem(
+            container="c",
+            endpoint="http://127.0.0.1:10000/devstoreaccount1",
+            anon=True,
+            blocksize=4096,
+            block_size=8192,
+        )
+
     with override_protocols("s3"), pytest.raises(ValueError, match="active override"):
         register_service("memory", protocol="s3", clobber=True)
 

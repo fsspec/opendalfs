@@ -56,7 +56,9 @@ def test_open_write_concurrent_roundtrip(any_fs, gcs_config):
     _require_multipart_write(any_fs, gcs_config)
     data = b"x" * (6 * 2**20 + 7)
     with any_fs.open(
-        "concurrent.bin", "wb", write_concurrent=4, write_chunk=5 * 2**20
+        "concurrent.bin",
+        "wb",
+        write_options={"concurrent": 4, "chunk": 5 * 2**20},
     ) as f:
         f.write(data)
 
@@ -179,7 +181,9 @@ async def test_open_async_write_concurrent_roundtrip(any_async_fs, gcs_config):
     _require_multipart_write(any_async_fs, gcs_config)
     data = b"y" * (6 * 2**20 + 3)
     async with await any_async_fs.open_async(
-        "concurrent.bin", "wb", write_concurrent=4, write_chunk=5 * 2**20
+        "concurrent.bin",
+        "wb",
+        write_options={"concurrent": 4, "chunk": 5 * 2**20},
     ) as f:
         await f.write(data)
 

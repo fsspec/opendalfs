@@ -7,7 +7,7 @@ import os
 import posixpath
 import re
 from asyncio import AbstractEventLoop
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from glob import has_magic
@@ -26,6 +26,7 @@ from opendal.exceptions import (
     Unexpected,
     Unsupported,
 )
+from opendal.options import ReadKwargs, WriteKwargs
 
 from ._file import (
     OpendalAsyncBufferedFile,
@@ -51,6 +52,7 @@ _URI_SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://")
 _DEFAULT_LAYERS: tuple[LayerConfig, ...] = (
     RetryLayerConfig(name="retry", max_times=5),
 )
+_DEFAULT_WRITE_OPTIONS: WriteKwargs = {"concurrent": 8}
 
 
 def _build_operator(
@@ -102,8 +104,9 @@ class OpendalFileSystem(AsyncFileSystem):
         use_listings_cache: bool = True,
         listings_expiry_time: float | None = None,
         max_paths: int | None = None,
-        write_concurrent: int = 8,
-        write_chunk: int | None = None,
+        block_size: int | None = None,
+        read_options: ReadKwargs | None = None,
+        write_options: WriteKwargs | None = None,
         context: ContextConfig | None = None,
         layers: Sequence[LayerConfig] | None = None,
         **kwargs: Any,
@@ -127,14 +130,19 @@ class OpendalFileSystem(AsyncFileSystem):
             Number of seconds before cached listings expire
         max_paths : int, optional
             Maximum number of cached directory listings
-        write_concurrent : int
-            Number of concurrent part uploads for opened writers
-            (default: 8). Set to 1 to restore sequential uploads.
-            Overridable per file via ``fs.open(..., "wb", write_concurrent=n)``.
-        write_chunk : int, optional
-            Part size in bytes for opened writers; defaults to the OpenDAL
-            backend's own part size. Overridable per file via
-            ``fs.open(..., "wb", write_chunk=n)``.
+        block_size : int, optional
+            Default buffer and transfer block size in bytes for opened files
+            and file transfers
+        read_options : ReadKwargs, optional
+            Default OpenDAL read options (e.g., ``chunk``, ``concurrent``,
+            ``prefetch``, ``gap``) applied to read operations; overridable per
+            call via ``read_options=``
+        write_options : WriteKwargs, optional
+            Default OpenDAL write options (e.g., ``concurrent``, ``chunk``,
+            ``content_type``, ``cache_control``, ``user_metadata``). Defaults
+            to ``None``, which applies ``{"concurrent": 8}``. Pass ``{}`` to
+            disable default write options, or a mapping to replace them.
+            Overridable per call via ``write_options=``
         context : ContextConfig, optional
             Per-operator OpenDAL runtime context (e.g., HTTP proxy and timeouts)
         layers : Sequence[LayerConfig], optional
@@ -149,6 +157,10 @@ class OpendalFileSystem(AsyncFileSystem):
         """
         if not isinstance(scheme, str) or not scheme.strip():
             raise ValueError("scheme must be a non-empty string or OpenDAL URI")
+        if read_options is not None and not isinstance(read_options, Mapping):
+            raise TypeError("read_options must be a mapping of OpenDAL read options")
+        if write_options is not None and not isinstance(write_options, Mapping):
+            raise TypeError("write_options must be a mapping of OpenDAL write options")
         if layers is not None and isinstance(layers, (str, bytes)):
             raise TypeError(
                 "layers must be a sequence of layer config mappings; "
@@ -162,8 +174,9 @@ class OpendalFileSystem(AsyncFileSystem):
             use_listings_cache=use_listings_cache,
             listings_expiry_time=listings_expiry_time,
             max_paths=max_paths,
-            write_concurrent=write_concurrent,
-            write_chunk=write_chunk,
+            block_size=block_size,
+            read_options=read_options,
+            write_options=write_options,
         )
         self._target = scheme
         if match := _URI_SCHEME_RE.match(scheme):
@@ -224,8 +237,20 @@ class OpendalFileSystem(AsyncFileSystem):
         return self._single_handle().sync_op
 
     def _init_adapter(self, *args: Any, **options: Unpack[OpendalFSOptions]) -> None:
-        self.write_concurrent = options.pop("write_concurrent", 8)
-        self.write_chunk = options.pop("write_chunk", None)
+        block_size = options.pop("block_size", None)
+        self._default_block_size = block_size
+        if block_size is not None:
+            self.blocksize = block_size
+        read_options = options.pop("read_options", None)
+        write_options = options.pop("write_options", None)
+        self._default_read_options: dict[str, Any] = (
+            dict(copy.deepcopy(read_options)) if read_options is not None else {}
+        )
+        self._default_write_options: dict[str, Any] = (
+            dict(_DEFAULT_WRITE_OPTIONS)
+            if write_options is None
+            else dict(copy.deepcopy(write_options))
+        )
         self._cache_generation = 0
         super().__init__(*args, **options)
 
@@ -242,22 +267,37 @@ class OpendalFileSystem(AsyncFileSystem):
                 return name
         return f"{protos[0]}:///{self._strip_protocol(name)}"
 
-    def _writer_options(
+    def _read_options(
+        self,
+        override: Mapping[str, Any] | None = None,
+        **extra: Any,
+    ) -> dict[str, Any]:
+        """Build OpenDAL read options by merging defaults with per-call overrides."""
+        if override is not None and not isinstance(override, Mapping):
+            raise TypeError("read_options must be a mapping of OpenDAL read options")
+        options = dict(self._default_read_options)
+        if override:
+            options.update(override)
+        options.update(extra)
+        return options
+
+    def _write_options(
         self,
         operator: AsyncOperator | Operator,
-        file_kwargs: dict[str, Any],
-        exclusive: bool,
+        override: Mapping[str, Any] | None = None,
+        *,
+        exclusive: bool = False,
+        **extra: Any,
     ) -> dict[str, Any]:
-        """Build OpenDAL writer options for an opened upload stream."""
-        options: dict[str, Any] = {}
+        """Build OpenDAL write options by merging defaults with per-call overrides."""
+        if override is not None and not isinstance(override, Mapping):
+            raise TypeError("write_options must be a mapping of OpenDAL write options")
+        options = dict(self._default_write_options)
+        if override:
+            options.update(override)
+        options.update(extra)
         if _if_not_exists(operator, exclusive):
             options["if_not_exists"] = True
-        concurrent = file_kwargs.get("write_concurrent", self.write_concurrent)
-        if concurrent:
-            options["concurrent"] = concurrent
-        chunk = file_kwargs.get("write_chunk", self.write_chunk)
-        if chunk:
-            options["chunk"] = chunk
         return options
 
     @staticmethod
@@ -570,20 +610,18 @@ class OpendalFileSystem(AsyncFileSystem):
     ) -> None:
         active_path = path1
         try:
+            read_opts = self._read_options()
+            write_opts = self._write_options(target.async_op)
             if not _can_multi_write(target.async_op):
-                data = await source.async_op.read(source_path)
+                data = await source.async_op.read(source_path, **read_opts)
                 active_path = path2
-                await target.async_op.write(target_path, data)
+                await target.async_op.write(target_path, data, **write_opts)
                 return
 
-            reader = await source.async_op.open(source_path, "rb")
+            reader = await source.async_op.open(source_path, "rb", **read_opts)
             try:
                 active_path = path2
-                writer = await target.async_op.open(
-                    target_path,
-                    "wb",
-                    **self._writer_options(target.async_op, {}, False),
-                )
+                writer = await target.async_op.open(target_path, "wb", **write_opts)
                 while True:
                     active_path = path1
                     chunk = await reader.read(self.blocksize)
@@ -639,6 +677,7 @@ class OpendalFileSystem(AsyncFileSystem):
         start: int | None,
         end: int | None,
         size: int | None = None,
+        read_opts: Mapping[str, Any] | None = None,
     ) -> bytes:
         if size is None:
             try:
@@ -657,22 +696,34 @@ class OpendalFileSystem(AsyncFileSystem):
         )
         if not (length := _range_length(lo, hi)):
             return b""
+        base_opts = {
+            k: v for k, v in (read_opts or {}).items() if k not in ("offset", "size")
+        }
         if lo == 0 and length == size:
-            return await self._read(operator, path, operator_path)
-        return await self._read(operator, path, operator_path, offset=lo, size=length)
+            return await self._read(operator, path, operator_path, **base_opts)
+        return await self._read(
+            operator, path, operator_path, **base_opts, offset=lo, size=length
+        )
 
     async def _cat_file(
-        self, path: str, start: int | None = None, end: int | None = None, **kwargs
+        self,
+        path: str,
+        start: int | None = None,
+        end: int | None = None,
+        *,
+        read_options: ReadKwargs | None = None,
+        **kwargs,
     ):
         """Get file content as bytes (async implementation)."""
+        read_opts = self._read_options(read_options)
         handle, operator_path = self._resolve_operator(path)
         operator = handle.async_op
         if start is None and end is None:
-            return await self._read(operator, path, operator_path)
+            return await self._read(operator, path, operator_path, **read_opts)
 
         if (start is not None and start < 0) or (end is not None and end < 0):
             return await self._cat_file_clamped(
-                operator, path, operator_path, start, end
+                operator, path, operator_path, start, end, read_opts=read_opts
             )
 
         offset = 0 if start is None else start
@@ -682,11 +733,16 @@ class OpendalFileSystem(AsyncFileSystem):
         try:
             if end is not None:
                 return await operator.read(
-                    operator_path, offset=offset, size=end - offset
+                    operator_path,
+                    **self._read_options(
+                        read_options, offset=offset, size=end - offset
+                    ),
                 )
             if offset > 0:
-                return await operator.read(operator_path, offset=offset)
-            return await operator.read(operator_path)
+                return await operator.read(
+                    operator_path, **self._read_options(read_options, offset=offset)
+                )
+            return await operator.read(operator_path, **read_opts)
         except (RangeNotSatisfied, Unexpected) as err:
             # OpenDAL rejects ranges past EOF with RangeNotSatisfied (or
             # Unexpected for short HTTP 206 bodies). Clamp only when the
@@ -698,7 +754,13 @@ class OpendalFileSystem(AsyncFileSystem):
             size = info.content_length
             if offset >= size or (end is not None and end > size):
                 return await self._cat_file_clamped(
-                    operator, path, operator_path, start, end, size=size
+                    operator,
+                    path,
+                    operator_path,
+                    start,
+                    end,
+                    size=size,
+                    read_opts=read_opts,
                 )
             raise _to_os_error(err, path) from err
         except _OPENDAL_ERRORS as err:
@@ -853,9 +915,12 @@ class OpendalFileSystem(AsyncFileSystem):
         lpath,
         callback=DEFAULT_CALLBACK,
         block_size: int | None = None,
+        *,
+        read_options: ReadKwargs | None = None,
         **kwargs,
     ) -> None:
         """Download a remote file to a local path."""
+        read_opts = self._read_options(read_options)
         block_size = self.blocksize if block_size is None else block_size
         handle, operator_path = self._resolve_operator(rpath)
         lpath = os.fspath(lpath)
@@ -868,7 +933,7 @@ class OpendalFileSystem(AsyncFileSystem):
             return
         callback.set_size(info["size"])
         try:
-            reader = await handle.async_op.open(operator_path, "rb")
+            reader = await handle.async_op.open(operator_path, "rb", **read_opts)
             try:
                 with open(lpath, "wb") as target:
                     while chunk := await reader.read(block_size):
@@ -884,17 +949,22 @@ class OpendalFileSystem(AsyncFileSystem):
         rpath,
         mode="overwrite",
         block_size: int | None = None,
+        *,
+        write_options: WriteKwargs | None = None,
         **kwargs,
     ) -> None:
         """Upload a local file to a remote path."""
         block_size = self.blocksize if block_size is None else block_size
         callback = kwargs.pop("callback", DEFAULT_CALLBACK)
         handle, operator_path = self._resolve_operator(rpath)
+        exclusive = mode == "create"
+        write_opts = self._write_options(
+            handle.async_op, write_options, exclusive=exclusive
+        )
         lpath = os.fspath(lpath)
         if os.path.isdir(lpath):
             return
 
-        exclusive = mode == "create"
         if_not_exists = _if_not_exists(handle.async_op, exclusive)
         if exclusive and not if_not_exists and await self._exists(rpath, refresh=True):
             raise FileExistsError(rpath)
@@ -904,16 +974,10 @@ class OpendalFileSystem(AsyncFileSystem):
             if not _can_multi_write(handle.async_op):
                 with open(lpath, "rb") as source:
                     data = source.read()
-                await handle.async_op.write(
-                    operator_path, data, if_not_exists=if_not_exists
-                )
+                await handle.async_op.write(operator_path, data, **write_opts)
                 callback.relative_update(len(data))
             else:
-                writer = await handle.async_op.open(
-                    operator_path,
-                    "wb",
-                    **self._writer_options(handle.async_op, {}, exclusive),
-                )
+                writer = await handle.async_op.open(operator_path, "wb", **write_opts)
                 with open(lpath, "rb") as source:
                     while chunk := source.read(block_size):
                         await writer.write(chunk)
@@ -924,21 +988,51 @@ class OpendalFileSystem(AsyncFileSystem):
         self.invalidate_cache(rpath)
 
     async def _pipe_file(
-        self, path: str, value: bytes, mode: str = "overwrite", **kwargs
+        self,
+        path: str,
+        value: bytes,
+        mode: str = "overwrite",
+        *,
+        write_options: WriteKwargs | None = None,
+        **kwargs,
     ) -> None:
         """Write bytes into file (async implementation)."""
         exclusive = mode == "create"
         handle, operator_path = self._resolve_operator(path)
+        write_opts = self._write_options(
+            handle.async_op, write_options, exclusive=exclusive
+        )
         if_not_exists = _if_not_exists(handle.async_op, exclusive)
         if exclusive and not if_not_exists and await self._exists(path):
             raise FileExistsError(path)
         try:
-            await handle.async_op.write(
-                operator_path, value, if_not_exists=if_not_exists
-            )
+            await handle.async_op.write(operator_path, value, **write_opts)
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, path, exclusive=exclusive) from err
         self.invalidate_cache(path)
+
+    def _validate_open_options(
+        self,
+        mode: str,
+        read_options: ReadKwargs | None,
+        write_options: WriteKwargs | None,
+    ) -> None:
+        if "r" in mode:
+            if write_options is not None:
+                raise ValueError(
+                    "write_options can only be used in write, append, or create modes"
+                )
+            if read_options is not None and not isinstance(read_options, Mapping):
+                raise TypeError(
+                    "read_options must be a mapping of OpenDAL read options"
+                )
+        else:
+            if read_options is not None:
+                raise ValueError("read_options can only be used in read modes")
+            if write_options is not None and not isinstance(write_options, Mapping):
+                raise TypeError(
+                    "write_options must be a mapping of OpenDAL write options"
+                )
 
     def _open(
         self,
@@ -947,9 +1041,13 @@ class OpendalFileSystem(AsyncFileSystem):
         block_size=None,
         autocommit=True,
         cache_options=None,
+        *,
+        read_options: ReadKwargs | None = None,
+        write_options: WriteKwargs | None = None,
         **kwargs: Any,
     ) -> OpendalBufferedFile:
         """Open a file for reading or writing"""
+        self._validate_open_options(mode, read_options, write_options)
         handle, operator_path = self._resolve_operator(path)
         path = self._strip_protocol(path)
         # Match Python/fsspec's eager exclusive-create contract.  Backends with
@@ -969,17 +1067,26 @@ class OpendalFileSystem(AsyncFileSystem):
             cache_options=cache_options,
             handle=handle,
             operator_path=operator_path,
+            read_options=read_options,
+            write_options=write_options,
             **kwargs,
         )
 
     async def open_async(
-        self, path: str, mode: str = "rb", **kwargs: Any
+        self,
+        path: str,
+        mode: str = "rb",
+        *,
+        read_options: ReadKwargs | None = None,
+        write_options: WriteKwargs | None = None,
+        **kwargs: Any,
     ) -> OpendalAsyncBufferedFile:
         """Open a binary file asynchronously without compression."""
         if "b" not in mode or kwargs.get("compression"):
             raise ValueError("open_async requires a binary mode without compression")
         if kwargs.get("autocommit") is False:
             raise ValueError("open_async does not support autocommit=False")
+        self._validate_open_options(mode, read_options, write_options)
 
         handle, operator_path = self._resolve_operator(path)
         path = self._strip_protocol(path)
@@ -1002,6 +1109,8 @@ class OpendalFileSystem(AsyncFileSystem):
                 size=size,
                 handle=handle,
                 operator_path=operator_path,
+                read_options=read_options,
+                write_options=write_options,
                 **kwargs,
             )
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from fsspec.asyn import AbstractAsyncStreamedFile
@@ -74,10 +75,14 @@ class OpendalBufferedFile(AbstractBufferedFile):
         *,
         handle: _Operator,
         operator_path: str,
+        read_options: Mapping[str, Any] | None = None,
+        write_options: Mapping[str, Any] | None = None,
         **kwargs,
     ):
         self._handle = handle
         self._operator_path = operator_path
+        self._read_options = dict(read_options) if read_options is not None else None
+        self._write_options = dict(write_options) if write_options is not None else None
         self._opendal_writer = None
         self._append_via_write = False
         self._initiated = False
@@ -115,7 +120,8 @@ class OpendalBufferedFile(AbstractBufferedFile):
 
         try:
             return self._handle.sync_op.read(
-                self._operator_path, offset=start, size=length
+                self._operator_path,
+                **self.fs._read_options(self._read_options, offset=start, size=length),
             )
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, self.path) from err
@@ -126,20 +132,32 @@ class OpendalBufferedFile(AbstractBufferedFile):
         try:
             if self.mode == "ab" and self._append_via_write:
                 if payload:
-                    op.write(self._operator_path, payload, append=True)
+                    op.write(
+                        self._operator_path,
+                        payload,
+                        **self.fs._write_options(op, self._write_options, append=True),
+                    )
                 elif not op.exists(self._operator_path):
-                    op.write(self._operator_path, b"")
+                    op.write(
+                        self._operator_path,
+                        b"",
+                        **self.fs._write_options(op, self._write_options),
+                    )
             elif not payload or not _can_multi_write(op):
                 op.write(
                     self._operator_path,
                     payload,
-                    if_not_exists=_if_not_exists(op, exclusive),
+                    **self.fs._write_options(
+                        op, self._write_options, exclusive=exclusive
+                    ),
                 )
             else:
                 writer = op.open(
                     self._operator_path,
                     "wb",
-                    **self.fs._writer_options(op, self.kwargs, exclusive),
+                    **self.fs._write_options(
+                        op, self._write_options, exclusive=exclusive
+                    ),
                 )
                 writer.write(payload)
                 writer.flush()
@@ -192,8 +210,10 @@ class OpendalBufferedFile(AbstractBufferedFile):
                 self._opendal_writer = self._handle.sync_op.open(
                     self._operator_path,
                     "wb",
-                    **self.fs._writer_options(
-                        self._handle.sync_op, self.kwargs, exclusive
+                    **self.fs._write_options(
+                        self._handle.sync_op,
+                        self._write_options,
+                        exclusive=exclusive,
                     ),
                 )
             self._opendal_writer.write(chunk)
@@ -228,7 +248,9 @@ class OpendalBufferedFile(AbstractBufferedFile):
                 else:
                     # Fallback: emulate append by rewriting the full object.
                     try:
-                        existing = self._handle.sync_op.read(self._operator_path)
+                        existing = self._handle.sync_op.read(
+                            self._operator_path, **self.fs._read_options()
+                        )
                     except (FileNotFoundError, NotFound):
                         existing = b""
                     if existing:
@@ -238,8 +260,8 @@ class OpendalBufferedFile(AbstractBufferedFile):
                             self._opendal_writer = self._handle.sync_op.open(
                                 self._operator_path,
                                 "wb",
-                                **self.fs._writer_options(
-                                    self._handle.sync_op, self.kwargs, False
+                                **self.fs._write_options(
+                                    self._handle.sync_op, self._write_options
                                 ),
                             )
                             self._opendal_writer.write(existing)
@@ -262,7 +284,11 @@ class OpendalBufferedFile(AbstractBufferedFile):
                 self._handle.sync_op.write(
                     self._operator_path,
                     b"",
-                    if_not_exists=_if_not_exists(self._handle.sync_op, exclusive),
+                    **self.fs._write_options(
+                        self._handle.sync_op,
+                        self._write_options,
+                        exclusive=exclusive,
+                    ),
                 )
             else:
                 writer.flush()
@@ -324,10 +350,14 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
         *,
         handle: _Operator,
         operator_path: str,
+        read_options: Mapping[str, Any] | None = None,
+        write_options: Mapping[str, Any] | None = None,
         **kwargs,
     ):
         self._handle = handle
         self._operator_path = operator_path
+        self._read_options = dict(read_options) if read_options is not None else None
+        self._write_options = dict(write_options) if write_options is not None else None
         self._opendal_writer = None
         self._append_via_write = False
         self._initiated = False
@@ -353,7 +383,8 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
 
         try:
             return await self._handle.async_op.read(
-                self._operator_path, offset=start, size=length
+                self._operator_path,
+                **self.fs._read_options(self._read_options, offset=start, size=length),
             )
         except _OPENDAL_ERRORS as err:
             raise _to_os_error(err, self.path) from err
@@ -363,14 +394,24 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
         try:
             if self.mode == "ab" and self._append_via_write:
                 if payload:
-                    await op.write(self._operator_path, payload, append=True)
+                    await op.write(
+                        self._operator_path,
+                        payload,
+                        **self.fs._write_options(op, self._write_options, append=True),
+                    )
                 elif not await op.exists(self._operator_path):
-                    await op.write(self._operator_path, b"")
+                    await op.write(
+                        self._operator_path,
+                        b"",
+                        **self.fs._write_options(op, self._write_options),
+                    )
             else:
                 await op.write(
                     self._operator_path,
                     payload,
-                    if_not_exists=_if_not_exists(op, self._exclusive_create),
+                    **self.fs._write_options(
+                        op, self._write_options, exclusive=self._exclusive_create
+                    ),
                 )
         except _OPENDAL_ERRORS as err:
             mapped = _to_os_error(err, self.path, exclusive=self._exclusive_create)
@@ -385,8 +426,10 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
                 self._opendal_writer = await self._handle.async_op.open(
                     self._operator_path,
                     "wb",
-                    **self.fs._writer_options(
-                        self._handle.async_op, self.kwargs, self._exclusive_create
+                    **self.fs._write_options(
+                        self._handle.async_op,
+                        self._write_options,
+                        exclusive=self._exclusive_create,
                     ),
                 )
             await self._opendal_writer.write(chunk)
@@ -448,7 +491,9 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
                     self.offset = self.loc
                 else:
                     try:
-                        existing = await self._handle.async_op.read(self._operator_path)
+                        existing = await self._handle.async_op.read(
+                            self._operator_path, **self.fs._read_options()
+                        )
                     except (FileNotFoundError, NotFound):
                         existing = b""
                     if existing:
@@ -458,8 +503,8 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
                             self._opendal_writer = await self._handle.async_op.open(
                                 self._operator_path,
                                 "wb",
-                                **self.fs._writer_options(
-                                    self._handle.async_op, self.kwargs, False
+                                **self.fs._write_options(
+                                    self._handle.async_op, self._write_options
                                 ),
                             )
                             await self._opendal_writer.write(existing)
@@ -480,8 +525,10 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
                 await self._handle.async_op.write(
                     self._operator_path,
                     b"",
-                    if_not_exists=_if_not_exists(
-                        self._handle.async_op, self._exclusive_create
+                    **self.fs._write_options(
+                        self._handle.async_op,
+                        self._write_options,
+                        exclusive=self._exclusive_create,
                     ),
                 )
             else:
