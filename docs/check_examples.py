@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 DOCS_ROOT = Path(__file__).parent
+README_PATH = DOCS_ROOT.parent / "README.md"
 PYTHON_BLOCK = re.compile(r"^```python\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 EXAMPLE_GROUP = re.compile(r"<!-- docs-example-group: ([a-z0-9-]+) -->")
 
@@ -38,3 +39,18 @@ def test_python_examples(path, tmp_path, monkeypatch):
     for index, match in enumerate(PYTHON_BLOCK.finditer(path.read_text()), start=1):
         code = compile(match.group(1), f"{path} example {index}", "exec")
         exec(code, namespace)  # noqa: S102 - executing documentation is the test
+
+
+@pytest.mark.skipif(
+    os.environ.get("DOCS_EXAMPLE_GROUP") is not None,
+    reason="README examples belong to the default docs-examples suite",
+)
+def test_readme_examples(tmp_path, monkeypatch):
+    """Run each README example in isolation so every snippet is self-contained."""
+    monkeypatch.chdir(tmp_path)
+
+    for index, match in enumerate(
+        PYTHON_BLOCK.finditer(README_PATH.read_text()), start=1
+    ):
+        code = compile(match.group(1), f"{README_PATH} example {index}", "exec")
+        exec(code, {"__name__": "__readme_example__"})  # noqa: S102 - executing documentation is the test

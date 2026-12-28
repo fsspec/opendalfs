@@ -108,6 +108,8 @@ To register a dedicated protocol for another OpenDAL service or a custom
 {func}`opendalfs.register_service`:
 
 ```python
+from fsspec.core import url_to_fs
+
 from opendalfs import ServiceFileSystem, get_service, register_service
 
 assert register_service("b2").protocol == "opendal+b2"
