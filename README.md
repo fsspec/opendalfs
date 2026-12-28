@@ -32,8 +32,23 @@ fs, path = fsspec.core.url_to_fs(
 )
 ```
 
-Or pass `scheme=` to the generic `opendal://` protocol to reach any OpenDAL
-backend directly (here using OpenDAL's in-memory service):
+To configure OpenDAL transport settings, middleware layers, or I/O tuning, pass
+`context`, `layers`, `read_options`, or `write_options` directly — or construct
+a filesystem from a trusted OpenDAL operator URI with `from_uri`:
+
+```python
+from opendalfs import from_uri
+
+fs = from_uri(
+    "memory:///workspace?layers=timeout,retry&layer.timeout.timeout=10s",
+    write_options={"concurrent": 8},
+)
+fs.pipe_file("hello.txt", b"hello from opendalfs\n")
+assert fs.cat_file("hello.txt") == b"hello from opendalfs\n"
+```
+
+You can also pass `scheme=` to the generic `opendal://` protocol to reach any
+OpenDAL backend through standard `fsspec` URLs:
 
 ```python
 import fsspec
@@ -49,6 +64,8 @@ To route native URLs such as `s3://`, `gs://`, or `hf://` through OpenDAL in
 the current process, opt in with `override_protocols`:
 
 ```python
+import fsspec
+
 from opendalfs import override_protocols
 
 with override_protocols("s3"):
@@ -59,8 +76,12 @@ with override_protocols("s3"):
 
 - **Built-in protocols**: S3, GCS, Azure Blob, OSS, COS, OBS, TOS, OpenStack
   Swift, WebDAV, Dropbox, Google Drive, Hugging Face Hub, IPFS/IPNS,
-  plus any OpenDAL backend via `opendal://` (`scheme=...`) or
+  HTTP/HTTPS, local filesystem (`opendal+fs`), and in-memory (`opendal+memory`)
+  — plus any OpenDAL backend via `opendal://` (`scheme=...`), `from_uri()`, or
   `register_service()`. See [Services and protocols](https://opendalfs.readthedocs.io/en/latest/reference/protocols.html).
+- **Configuration**: Pass OpenDAL `context`, `layers`, `read_options`,
+  `write_options`, and fsspec `block_size` directly (or via `from_uri()`). See
+  the [Configuration reference](https://opendalfs.readthedocs.io/en/latest/reference/configuration.html).
 - **Integrations**: Works with DuckDB, Polars, Pandas, Dask, PyArrow, Xarray,
   Zarr, Kerchunk, Airflow, Prefect, Hugging Face Datasets, PyTorch Lightning,
   and other fsspec consumers. See the [Integrations guide](https://opendalfs.readthedocs.io/en/latest/integrations/index.html).
