@@ -1,6 +1,4 @@
-from typing import Any
-
-from .base import ServiceFileSystem, _rename_option, _set_option
+from .base import ServiceFileSystem
 
 
 class OSSFileSystem(ServiceFileSystem):
@@ -9,20 +7,13 @@ class OSSFileSystem(ServiceFileSystem):
     service = "oss"
     protocol = "oss"
     authority_option = "bucket"
-
-    @classmethod
-    def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
-        prepared = super().prepare_options(options)
-        for alias, name in (
-            ("key", "access_key_id"),
-            ("secret", "access_key_secret"),
-            ("token", "security_token"),
-            ("endpoint_url", "endpoint"),
-        ):
-            _rename_option(prepared, alias, name)
-        if prepared.pop("anon", False):
-            _set_option(prepared, "skip_signature", "true", "anon")
-        return prepared
+    option_aliases = (
+        ("key", "access_key_id"),
+        ("secret", "access_key_secret"),
+        ("token", "security_token"),
+        ("endpoint_url", "endpoint"),
+    )
+    anon_option = ("skip_signature", "true")
 
 
 class OpendalOSSFileSystem(OSSFileSystem):

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import errno
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from opendal import exceptions
 
@@ -14,7 +16,7 @@ __all__ = [
 ]
 
 
-class OpendalFSError(OSError):
+class OpendalFSError(Exception):
     """Base class for adapter-specific filesystem errors."""
 
 
@@ -22,7 +24,7 @@ class ServiceNotFoundError(OpendalFSError, LookupError):
     """No OpenDAL service or protocol matches the requested name."""
 
 
-class UnsupportedOperationError(OpendalFSError, NotImplementedError):
+class UnsupportedOperationError(OpendalFSError, OSError, NotImplementedError):
     """The backend does not support the requested operation."""
 
 
@@ -36,10 +38,14 @@ _ERROR_NUMBERS: dict[type[Exception], int] = {
     exceptions.AlreadyExists: errno.EEXIST,
     exceptions.IsADirectory: errno.EISDIR,
     exceptions.NotADirectory: errno.ENOTDIR,
+    exceptions.IsSameFile: errno.EINVAL,
     exceptions.ConditionNotMatch: errno.EINVAL,
     exceptions.RangeNotSatisfied: errno.EINVAL,
     exceptions.RateLimited: errno.EBUSY,
+    exceptions.Conflict: errno.EBUSY,
     exceptions.ChecksumMismatch: errno.EIO,
+    exceptions.Unexpected: errno.EIO,
+    exceptions.Error: errno.EIO,
 }
 
 _OPENDAL_ERRORS: tuple[type[Exception], ...] = (
@@ -49,7 +55,7 @@ _OPENDAL_ERRORS: tuple[type[Exception], ...] = (
 )
 
 
-def _to_os_error(
+def _map_error(
     err: Exception, path: str | None = None, *, exclusive: bool = False
 ) -> Exception:
     if isinstance(err, exceptions.Unsupported):
@@ -67,3 +73,14 @@ def _to_os_error(
     if number is not None:
         return OSError(number, str(err), path)
     return err
+
+
+@contextmanager
+def _opendal_errors(
+    path: str | None = None, *, exclusive: bool = False
+) -> Iterator[None]:
+    """Translate OpenDAL exceptions to standard Python / fsspec errors."""
+    try:
+        yield
+    except _OPENDAL_ERRORS as err:
+        raise _map_error(err, path, exclusive=exclusive) from err

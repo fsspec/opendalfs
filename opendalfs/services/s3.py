@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-from .base import ServiceFileSystem, _rename_option, _set_option
+from .base import ServiceFileSystem, _set_option
 
 
 class S3FileSystem(ServiceFileSystem):
@@ -10,17 +10,17 @@ class S3FileSystem(ServiceFileSystem):
     service = "s3"
     protocol = ("s3", "s3a")
     authority_option = "bucket"
+    option_aliases = (
+        ("key", "access_key_id"),
+        ("secret", "secret_access_key"),
+        ("token", "session_token"),
+        ("endpoint_url", "endpoint"),
+    )
+    anon_option = ("skip_signature", "true")
 
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        for alias, name in (
-            ("key", "access_key_id"),
-            ("secret", "secret_access_key"),
-            ("token", "session_token"),
-            ("endpoint_url", "endpoint"),
-        ):
-            _rename_option(prepared, alias, name)
 
         raw_client_kwargs = prepared.pop("client_kwargs", None)
         if raw_client_kwargs is None:
@@ -45,8 +45,6 @@ class S3FileSystem(ServiceFileSystem):
                 f"Unsupported client_kwargs keys: {', '.join(sorted(unsupported))}"
             )
 
-        if prepared.pop("anon", False):
-            _set_option(prepared, "skip_signature", "true", "anon")
         if prepared.pop("requester_pays", False):
             _set_option(prepared, "enable_request_payer", "true", "requester_pays")
         return prepared

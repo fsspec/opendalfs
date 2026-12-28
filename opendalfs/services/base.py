@@ -26,6 +26,8 @@ class ServiceFileSystem(OpendalFileSystem):
     service: ClassVar[str]
     protocol: ClassVar[str | tuple[str, ...]]
     authority_option: ClassVar[str | None] = None
+    option_aliases: ClassVar[tuple[tuple[str, str], ...]] = ()
+    anon_option: ClassVar[tuple[str, str] | None] = None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         options = self.prepare_options(kwargs)
@@ -36,6 +38,11 @@ class ServiceFileSystem(OpendalFileSystem):
         """Prepare filesystem options before constructing OpenDAL operators."""
         prepared = dict(options)
         _rename_option(prepared, "default_block_size", "block_size")
+        for alias, name in cls.option_aliases:
+            _rename_option(prepared, alias, name)
+        if cls.anon_option is not None and prepared.pop("anon", False):
+            name, value = cls.anon_option
+            _set_option(prepared, name, value, "anon")
         return prepared
 
     @classmethod
