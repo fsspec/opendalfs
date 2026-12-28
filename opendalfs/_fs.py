@@ -55,6 +55,16 @@ _DEFAULT_LAYERS: tuple[LayerConfig, ...] = (
 _DEFAULT_WRITE_OPTIONS: WriteKwargs = {"concurrent": 8}
 
 
+def _validate_block_size(block_size: int | None) -> int | None:
+    if block_size is not None and (
+        isinstance(block_size, bool)
+        or not isinstance(block_size, int)
+        or block_size <= 0
+    ):
+        raise ValueError("block_size must be a positive integer")
+    return block_size
+
+
 def _build_operator(
     target: str,
     *,
@@ -157,6 +167,7 @@ class OpendalFileSystem(AsyncFileSystem):
         """
         if not isinstance(scheme, str) or not scheme.strip():
             raise ValueError("scheme must be a non-empty string or OpenDAL URI")
+        _validate_block_size(block_size)
         if read_options is not None and not isinstance(read_options, Mapping):
             raise TypeError("read_options must be a mapping of OpenDAL read options")
         if write_options is not None and not isinstance(write_options, Mapping):
@@ -198,6 +209,10 @@ class OpendalFileSystem(AsyncFileSystem):
         The URI follows OpenDAL's unified operator configuration format
         (service options, ``context.<name>.<field>``, ``layers``, and
         ``layer.<name>.<field>``). The URI path sets the operator root.
+        Additional ``**kwargs`` may supply fsspec/I/O options (such as
+        ``block_size``, ``read_options``, ``write_options``, or
+        ``asynchronous``) as well as URI query overrides; ``context`` and
+        ``layers`` must be configured in the URI itself.
         """
         if cls is not OpendalFileSystem:
             raise TypeError(
@@ -921,6 +936,7 @@ class OpendalFileSystem(AsyncFileSystem):
     ) -> None:
         """Download a remote file to a local path."""
         read_opts = self._read_options(read_options)
+        _validate_block_size(block_size)
         block_size = self.blocksize if block_size is None else block_size
         handle, operator_path = self._resolve_operator(rpath)
         lpath = os.fspath(lpath)
@@ -954,6 +970,7 @@ class OpendalFileSystem(AsyncFileSystem):
         **kwargs,
     ) -> None:
         """Upload a local file to a remote path."""
+        _validate_block_size(block_size)
         block_size = self.blocksize if block_size is None else block_size
         callback = kwargs.pop("callback", DEFAULT_CALLBACK)
         handle, operator_path = self._resolve_operator(rpath)
@@ -1263,5 +1280,10 @@ class OpendalFileSystem(AsyncFileSystem):
 
 
 def from_uri(uri: str, **kwargs: Any) -> OpendalFileSystem:
-    """Create an ``OpendalFileSystem`` from a trusted OpenDAL operator URI."""
+    """Create an ``OpendalFileSystem`` from a trusted OpenDAL operator URI.
+
+    Accepts fsspec/I/O options (such as ``block_size``, ``read_options``,
+    ``write_options``, or ``asynchronous``) and URI query overrides in
+    ``**kwargs``; ``context`` and ``layers`` must be configured in the URI.
+    """
     return OpendalFileSystem.from_uri(uri, **kwargs)
