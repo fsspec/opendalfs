@@ -8,7 +8,7 @@ myst:
 
 # Connecting to storage
 
-`opendalfs` supports three entry patterns depending on how your application
+`opendalfs` supports four entry patterns depending on how your application
 passes URLs and configuration.
 
 ## Prefixed URLs (`opendal+<service>://`)
@@ -72,6 +72,23 @@ assert fs.cat_file("reports/direct.txt") == b"via direct constructor\n"
 name. Prefer `opendal+<service>://` (or {func}`opendalfs.register_service` for
 other backends) when URLs need to be self-describing or when registering
 multiple backends side by side.
+
+## OpenDAL operator URIs (`from_uri`)
+
+Use {func}`opendalfs.from_uri` (or pass a URI directly to
+{class}`opendalfs.OpendalFileSystem`) to construct a filesystem from a trusted
+OpenDAL unified operator URI carrying service options, `context`, and `layers`:
+
+```python
+from opendalfs import from_uri
+
+fs = from_uri("memory:///reports?layers=timeout,retry&layer.timeout.timeout=10s")
+fs.pipe_file("note.txt", b"via operator uri\n")
+assert fs.cat_file("note.txt") == b"via operator uri\n"
+```
+
+Only pass trusted operator URIs to `from_uri()`; object URLs passed to
+`fsspec.open()` do not parse query strings into OpenDAL operator configuration.
 
 See {doc}`../reference/protocols` for all built-in protocols and
 {doc}`../reference/configuration` for option settings and aliases.

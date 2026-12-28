@@ -68,6 +68,9 @@ fs = OpendalFileSystem(
 By default (`layers=None`), non-URI construction applies an OpenDAL retry layer
 (`RetryLayerConfig(name="retry", max_times=5)`). Pass `layers=()` to disable
 default layers, or pass an explicit sequence to replace them entirely.
+`pickle` preserves `datetime.timedelta` values in `context` and `layers`; when
+you need JSON serialization via fsspec's `to_dict()` / `to_json()`, pass string
+durations (for example `"10s"`) or construct the filesystem from an OpenDAL URI.
 
 To construct a filesystem directly from a trusted OpenDAL unified operator URI
 (including `context.<name>.<field>`, `layers`, and `layer.<name>.<field>` query

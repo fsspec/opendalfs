@@ -203,6 +203,12 @@ def test_invalid_inputs_rejected():
     with pytest.raises(TypeError, match="read_options must be a mapping"):
         OpendalFileSystem("memory", read_options=cast(Any, 8), skip_instance_cache=True)
 
+    for bad_block_size in (0, -1, True):
+        with pytest.raises(ValueError, match="positive integer"):
+            OpendalFileSystem(
+                "memory", block_size=cast(Any, bad_block_size), skip_instance_cache=True
+            )
+
 
 def test_block_size_and_io_options_across_read_and_write_paths(tmp_path):
     fs = OpendalFileSystem(
@@ -266,21 +272,36 @@ def test_block_size_and_io_options_across_read_and_write_paths(tmp_path):
         assert f.blocksize == 4096
         assert f.read() == b"0123456789abcdef"
 
-    # Explicit rejection: mismatched modes and unknown OpenDAL option keys fail loudly.
+    # Explicit rejection: mismatched modes, invalid block_size, and unknown keys fail loudly.
     with pytest.raises(ValueError, match="write_options can only be used"):
         fs.open("piped.txt", "rb", write_options={"concurrent": 1})
     with pytest.raises(ValueError, match="read_options can only be used"):
         fs.open("piped.txt", "wb", read_options={"concurrent": 1})
+    for bad_block_size in (0, -1, True):
+        with pytest.raises(ValueError, match="positive integer"):
+            fs.get_file("piped.txt", dst, block_size=cast(Any, bad_block_size))
+        with pytest.raises(ValueError, match="positive integer"):
+            fs.put_file(src, "bad-put.bin", block_size=cast(Any, bad_block_size))
     with pytest.raises(TypeError, match="unexpected keyword argument"):
         fs.pipe_file("bad.txt", b"x", write_options=cast(Any, {"unknown_opt": 1}))
     with pytest.raises(TypeError, match="unexpected keyword argument"):
         fs.cat_file("piped.txt", read_options=cast(Any, {"unknown_opt": 1}))
 
-    # Pickle, to_dict/from_dict, and from_uri preserve adapter/I/O options.
+    # Pickle, to_dict/from_dict, to_json/from_json, and from_uri preserve adapter/I/O options.
     restored = pickle.loads(pickle.dumps(fs))  # noqa: S301
     assert restored.blocksize == 4096
     restored.pipe_file("after-pickle.txt", b"ok")
     assert restored.operator.stat("after-pickle.txt").content_type == "text/plain"
+
+    json_fs = OpendalFileSystem(
+        "memory",
+        context=cast(Any, {"http": {"timeout": "30s"}}),
+        layers=cast(Any, [{"name": "timeout", "timeout": "10s"}]),
+        skip_instance_cache=True,
+    )
+    from_json = AbstractFileSystem.from_json(json_fs.to_json())
+    from_json.pipe_file("json.txt", b"ok")
+    assert from_json.cat_file("json.txt") == b"ok"
 
     via_uri = from_uri(
         "memory:///scoped",
