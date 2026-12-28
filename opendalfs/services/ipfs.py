@@ -8,7 +8,7 @@ from fsspec.utils import stringify_path
 
 from .._fs import _URI_SCHEME_RE, _build_operator, _Operator
 from ..errors import BucketScopeError, UnsupportedOperationError
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem
 
 
 class IPFSFileSystem(ServiceFileSystem):
@@ -23,11 +23,11 @@ class IPFSFileSystem(ServiceFileSystem):
 
     service = "ipfs"
     protocol = ("ipfs", "ipns")
+    option_aliases = (("gateway_addr", "endpoint"),)
 
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        _rename_option(prepared, "gateway_addr", "endpoint")
 
         if not prepared.get("endpoint"):
             if gateway := os.environ.get("IPFS_GATEWAY"):

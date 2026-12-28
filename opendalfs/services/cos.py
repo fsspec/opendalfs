@@ -1,6 +1,4 @@
-from typing import Any
-
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem
 
 
 class COSFileSystem(ServiceFileSystem):
@@ -9,18 +7,12 @@ class COSFileSystem(ServiceFileSystem):
     service = "cos"
     protocol = "cos"
     authority_option = "bucket"
-
-    @classmethod
-    def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
-        prepared = super().prepare_options(options)
-        for alias, name in (
-            ("key", "secret_id"),
-            ("secret", "secret_key"),
-            ("token", "security_token"),
-            ("endpoint_url", "endpoint"),
-        ):
-            _rename_option(prepared, alias, name)
-        return prepared
+    option_aliases = (
+        ("key", "secret_id"),
+        ("secret", "secret_key"),
+        ("token", "security_token"),
+        ("endpoint_url", "endpoint"),
+    )
 
 
 class OpendalCOSFileSystem(COSFileSystem):

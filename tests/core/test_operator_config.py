@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import http.server
 import pickle
 import threading
@@ -21,6 +22,12 @@ from opendal.config import (
 from opendal.exceptions import Unexpected
 
 from opendalfs import HTTPFileSystem, OpendalFileSystem, S3FileSystem, from_uri
+from opendalfs.errors import (
+    BucketScopeError,
+    OpendalFSError,
+    ServiceNotFoundError,
+    UnsupportedOperationError,
+)
 
 
 @dataclass
@@ -66,13 +73,15 @@ def test_default_retry_layer_and_explicit_layer_overrides():
         assert default_fs.cat_file("hello.txt") == b"recovered"
         assert state.hits == 2
 
-        # Passing layers=() disables default layers.
+        # Passing layers=() disables default layers; transient 503 surfaces as OSError(EIO).
         state.hits = 0
         no_layers = OpendalFileSystem(
             "http", endpoint=endpoint, layers=(), skip_instance_cache=True
         )
-        with pytest.raises(Unexpected):
+        with pytest.raises(OSError) as exc_info:
             no_layers.cat_file("hello.txt")
+        assert exc_info.value.errno == errno.EIO
+        assert isinstance(exc_info.value.__cause__, Unexpected)
         assert state.hits == 1
 
         # Passing an explicit layer sequence replaces defaults without merging retry.
@@ -82,8 +91,10 @@ def test_default_retry_layer_and_explicit_layer_overrides():
             skip_instance_cache=True,
             layers=[TimeoutLayerConfig(name="timeout", timeout=timedelta(seconds=5))],
         )
-        with pytest.raises(Unexpected):
+        with pytest.raises(OSError) as exc_info:
             timeout_only.cat_file("hello.txt")
+        assert exc_info.value.errno == errno.EIO
+        assert isinstance(exc_info.value.__cause__, Unexpected)
         assert state.hits == 1
 
         state.hits = 0
@@ -137,8 +148,10 @@ def test_uri_construction_overrides_and_serialization():
     try:
         # URI construction delegates layers strictly to the URI itself (no implicit retry).
         plain_uri = from_uri(endpoint, skip_instance_cache=True)
-        with pytest.raises(Unexpected):
+        with pytest.raises(OSError) as exc_info:
             plain_uri.cat_file("hello.txt")
+        assert exc_info.value.errno == errno.EIO
+        assert isinstance(exc_info.value.__cause__, Unexpected)
         assert state.hits == 1
 
         # URI directly passed to OpendalFileSystem or from_uri(), with query overrides.
@@ -344,3 +357,18 @@ async def test_open_async_read_and_write_options():
         await fs.open_async("async.txt", "rb", write_options={"concurrent": 1})
     with pytest.raises(ValueError, match="read_options can only be used"):
         await fs.open_async("async.txt", "wb", read_options={"concurrent": 1})
+
+
+def test_exception_hierarchy_matches_fsspec_semantics():
+    assert issubclass(ServiceNotFoundError, (OpendalFSError, LookupError))
+    assert not issubclass(ServiceNotFoundError, OSError)
+
+    assert issubclass(BucketScopeError, (OpendalFSError, ValueError))
+    assert not issubclass(BucketScopeError, OSError)
+
+    assert issubclass(
+        UnsupportedOperationError, (OpendalFSError, OSError, NotImplementedError)
+    )
+    err = UnsupportedOperationError(errno.ENOTSUP, "unsupported", "a/b")
+    assert err.errno == errno.ENOTSUP
+    assert err.filename == "a/b"

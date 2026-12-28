@@ -1,6 +1,4 @@
-from typing import Any
-
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem
 
 
 class SwiftFileSystem(ServiceFileSystem):
@@ -9,12 +7,7 @@ class SwiftFileSystem(ServiceFileSystem):
     service = "swift"
     protocol = "swift"
     authority_option = "container"
-
-    @classmethod
-    def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
-        prepared = super().prepare_options(options)
-        _rename_option(prepared, "endpoint_url", "endpoint")
-        return prepared
+    option_aliases = (("endpoint_url", "endpoint"),)
 
 
 class OpendalSwiftFileSystem(SwiftFileSystem):

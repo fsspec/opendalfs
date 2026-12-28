@@ -1,6 +1,6 @@
 from typing import Any
 
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem
 
 
 class DropboxFileSystem(ServiceFileSystem):
@@ -8,11 +8,11 @@ class DropboxFileSystem(ServiceFileSystem):
 
     service = "dropbox"
     protocol = "dropbox"
+    option_aliases = (("token", "access_token"),)
 
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        _rename_option(prepared, "token", "access_token")
         if prepared.pop("client", None) is not None:
             raise ValueError(
                 "A Dropbox client object is not supported; pass token= or "

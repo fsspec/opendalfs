@@ -8,7 +8,7 @@ from fsspec.utils import stringify_path
 
 from .._fs import _URI_SCHEME_RE, OpendalFileSystem, _build_operator, _Operator
 from ..errors import BucketScopeError, UnsupportedOperationError
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem
 
 _REPO_PREFIXES = {
     "models": "model",
@@ -77,11 +77,11 @@ class HuggingFaceFileSystem(ServiceFileSystem):
     service = "huggingface"
     protocol = "hf"
     authority_option = "repo_id"
+    option_aliases = (("endpoint_url", "endpoint"),)
 
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        _rename_option(prepared, "endpoint_url", "endpoint")
         if prepared.pop("anon", False) or prepared.get("token") is False:
             prepared.pop("token", None)
         if prepared.get("token") is True:

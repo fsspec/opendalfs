@@ -1,6 +1,6 @@
 from typing import Any
 
-from .base import ServiceFileSystem, _rename_option
+from .base import ServiceFileSystem
 
 
 class WebDAVFileSystem(ServiceFileSystem):
@@ -8,15 +8,11 @@ class WebDAVFileSystem(ServiceFileSystem):
 
     service = "webdav"
     protocol = "webdav"
+    option_aliases = (("base_url", "endpoint"), ("endpoint_url", "endpoint"))
 
     @classmethod
     def prepare_options(cls, options: dict[str, Any]) -> dict[str, Any]:
         prepared = super().prepare_options(options)
-        for alias, name in (
-            ("base_url", "endpoint"),
-            ("endpoint_url", "endpoint"),
-        ):
-            _rename_option(prepared, alias, name)
 
         if (auth := prepared.pop("auth", None)) is not None:
             if not (
