@@ -10,7 +10,7 @@ from opendal.exceptions import NotFound
 from opendal.file import AsyncFile as OpendalAsyncFile
 from opendal.file import File as OpendalFile
 
-from .errors import _translate_errors
+from .errors import _opendal_errors
 
 if TYPE_CHECKING:
     from ._fs import _Operator
@@ -118,7 +118,7 @@ class OpendalBufferedFile(AbstractBufferedFile):
         if not length:
             return b""
 
-        with _translate_errors(self.path):
+        with _opendal_errors(self.path):
             return self._handle.sync_op.read(
                 self._operator_path,
                 **self.fs._read_options(self._read_options, offset=start, size=length),
@@ -128,7 +128,7 @@ class OpendalBufferedFile(AbstractBufferedFile):
         exclusive = self.mode == "xb"
         op = self._handle.sync_op
         try:
-            with _translate_errors(self.path, exclusive=exclusive):
+            with _opendal_errors(self.path, exclusive=exclusive):
                 if self.mode == "ab" and self._append_via_write:
                     if payload:
                         op.write(
@@ -205,7 +205,7 @@ class OpendalBufferedFile(AbstractBufferedFile):
     def _write_stream_chunk(self, chunk: bytes) -> None:
         exclusive = self.mode == "xb"
         try:
-            with _translate_errors(self.path, exclusive=exclusive):
+            with _opendal_errors(self.path, exclusive=exclusive):
                 if self._opendal_writer is None:
                     self._opendal_writer = self._handle.sync_op.open(
                         self._operator_path,
@@ -228,7 +228,7 @@ class OpendalBufferedFile(AbstractBufferedFile):
         if self._initiated:
             return
 
-        with _translate_errors(self.path):
+        with _opendal_errors(self.path):
             if (
                 self.mode == "xb"
                 and not _if_not_exists(self._handle.sync_op, True)
@@ -274,7 +274,7 @@ class OpendalBufferedFile(AbstractBufferedFile):
         exclusive = self.mode == "xb"
         writer = self._opendal_writer
         try:
-            with _translate_errors(self.path, exclusive=exclusive):
+            with _opendal_errors(self.path, exclusive=exclusive):
                 if writer is None:
                     self._handle.sync_op.write(
                         self._operator_path,
@@ -374,7 +374,7 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
         if not length:
             return b""
 
-        with _translate_errors(self.path):
+        with _opendal_errors(self.path):
             return await self._handle.async_op.read(
                 self._operator_path,
                 **self.fs._read_options(self._read_options, offset=start, size=length),
@@ -383,7 +383,7 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
     async def _write_payload(self, payload: bytes) -> None:
         op = self._handle.async_op
         try:
-            with _translate_errors(self.path, exclusive=self._exclusive_create):
+            with _opendal_errors(self.path, exclusive=self._exclusive_create):
                 if self.mode == "ab" and self._append_via_write:
                     if payload:
                         await op.write(
@@ -414,7 +414,7 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
 
     async def _write_stream_chunk(self, chunk: bytes) -> None:
         try:
-            with _translate_errors(self.path, exclusive=self._exclusive_create):
+            with _opendal_errors(self.path, exclusive=self._exclusive_create):
                 if self._opendal_writer is None:
                     self._opendal_writer = await self._handle.async_op.open(
                         self._operator_path,
@@ -466,7 +466,7 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
         if self._initiated:
             return
 
-        with _translate_errors(self.path):
+        with _opendal_errors(self.path):
             if (
                 self._exclusive_create
                 and not _if_not_exists(self._handle.async_op, True)
@@ -508,7 +508,7 @@ class OpendalAsyncBufferedFile(AbstractAsyncStreamedFile):
 
         writer = self._opendal_writer
         try:
-            with _translate_errors(self.path, exclusive=self._exclusive_create):
+            with _opendal_errors(self.path, exclusive=self._exclusive_create):
                 if writer is None:
                     await self._handle.async_op.write(
                         self._operator_path,

@@ -55,7 +55,7 @@ _OPENDAL_ERRORS: tuple[type[Exception], ...] = (
 )
 
 
-def _translate_error(
+def _map_error(
     err: Exception, path: str | None = None, *, exclusive: bool = False
 ) -> Exception:
     if isinstance(err, exceptions.Unsupported):
@@ -76,11 +76,11 @@ def _translate_error(
 
 
 @contextmanager
-def _translate_errors(
+def _opendal_errors(
     path: str | None = None, *, exclusive: bool = False
 ) -> Iterator[None]:
     """Translate OpenDAL exceptions to standard Python / fsspec errors."""
     try:
         yield
     except _OPENDAL_ERRORS as err:
-        raise _translate_error(err, path, exclusive=exclusive) from err
+        raise _map_error(err, path, exclusive=exclusive) from err
