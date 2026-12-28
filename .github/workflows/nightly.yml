@@ -14,8 +14,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.12'
       # Resolve latest releases within pyproject.toml bounds without modifying the committed lockfile.
@@ -40,8 +40,8 @@ jobs:
       OPENDALFS_REQUIRE_SERVICES: '1'
       SUITE: ${{ matrix.suite }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.12'
       - run: docker compose up -d --wait
@@ -58,8 +58,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.12'
       - run: uv run --locked --group docs-examples pytest -q docs/check_examples.py
@@ -68,8 +68,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.12'
       - run: uv run --locked pytest -q tests/nightly
@@ -98,7 +98,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: bubbuild/landing@dfc3bdbf567de88fa50502bb6523ba383b9fd7f6 # 0.4.0
